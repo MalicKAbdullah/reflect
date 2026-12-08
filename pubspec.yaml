@@ -1,6 +1,6 @@
 name: reflect
 description: Reflect — an encrypted, offline-first journal with full-text search and mood analytics.
-version: 1.13.0+16
+version: 1.14.0+17
 publish_to: none
 
 environment:
