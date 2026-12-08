@@ -52,7 +52,7 @@ Reflect is a quiet place to write, remember, and notice patterns over time — b
 
 Reflect has the strongest lock in the suite, because a journal demands it:
 
-- **Offline-only.** No network code, nothing to leak.
+- **Offline.** The only network call is the optional update check: it contacts GitHub only, sends nothing about you, and can be switched off in Settings.
 - **Unlocked by you.** Your data key is derived from your PIN with **Argon2id** (a slow, brute-force-resistant algorithm). It lives only in memory while unlocked and is wiped the moment the app locks.
 - **Encrypted at rest.** Entries and photos are encrypted with **AES-256-GCM**.
 - **Your backups, your key.** Backups use a separate passphrase only you know.

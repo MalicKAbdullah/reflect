@@ -9,9 +9,9 @@ import 'fakes/fakes.dart';
 class _CountingUpdates implements IUpdateService {
   int checks = 0;
   @override
-  Future<UpdateInfo?> check() async {
+  Future<UpdateCheck> check() async {
     checks++;
-    return null;
+    return const UpToDate();
   }
 
   @override
