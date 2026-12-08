@@ -166,11 +166,15 @@ final updateAutoCheckProvider = FutureProvider<bool>(
       'false',
 );
 
-/// The pending update (null when disabled, up to date, or offline).
+/// The pending update; null when the check is off or found no new release.
+/// A failed automatic check stays silent: only "Check now" reports why.
 final updateCheckProvider = FutureProvider<UpdateInfo?>((ref) async {
   if (kStoreBuild) return null;
   if (!await ref.watch(updateAutoCheckProvider.future)) return null;
-  return ref.watch(updateServiceProvider).check();
+  return switch (await ref.watch(updateServiceProvider).check()) {
+    UpdateAvailable(:final info) => info,
+    UpToDate() || UpdateCheckFailed() => null,
+  };
 });
 
 /// Session-only dismissal of the update banner.
