@@ -1,29 +1,24 @@
-Reflect is a quiet place to write, remember and notice patterns over time. Every entry is encrypted on your device and unlocked only by you. There is no account, no server, no analytics and no ads.
+A diary often holds things you would not want anyone else to read. Reflect encrypts your entries and photos with a password that only you know, and it has no account or server. It suits people who want to write daily, track their mood and keep the journal on their own phone.
 
-WRITE FREELY
-- Simple, distraction-free entries with an optional title and mood.
-- Full Markdown formatting: headings, bold, italics, lists, task lists, blockquotes, code, links and rules.
-- A gentle daily reminder and rotating writing prompts.
+FEATURES
+- Encrypted journal: entries and photos are encrypted with a key made from your password.
+- Markdown writing: headings, lists, task lists, quotes, code and links, with a mood and tags on each entry.
+- Photos: attach pictures from your gallery or camera. They are resized and stored encrypted.
+- Search: find words across everything you have written.
+- Calendar and On This Day: open entries by date and see what you wrote on this day in earlier months.
+- Mood statistics: mood over the last 30 days, mood distribution, streaks and word counts.
+- Writing habit: a daily goal in entries or words, a daily reminder and writing prompts.
+- Year book: export a year of entries and photos as a PDF made on the phone.
+- Lock and recovery: fingerprint unlock, locking when you leave the app, and a recovery key for a forgotten password.
+- Encrypted backup: save a backup protected by its own passphrase, by hand or on a schedule.
 
-REMEMBER MORE
-- Encrypted photo attachments from your gallery or camera.
-- Full-text search across everything you have written.
-- Calendar view, tags and an "On This Day" look back.
+PRIVACY
+Entries and photos stay on the phone, encrypted with a key made from your password. There is no account, server, ads or analytics. This store build has no update check and makes no network requests.
 
-SEE YOUR PATTERNS
-- Mood trends, distributions and writing streaks.
-- Writing goals to build the habit.
-- Export a Year-in-Review PDF with your entries, mood emoji and photos.
+LIMITS
+- If you forget your password, have no recovery key and have not turned on fingerprint unlock, the journal cannot be opened.
+- It restores its own backup files only. It does not import from other journal apps.
+- Releases are for Android only. There is no sync and no web version.
+- No independent security audit has been published.
 
-LOCKED DOWN
-- Your journal is unlocked with a password, with optional biometric unlock, and locks automatically when you leave the app.
-- Your data key is derived from your password with Argon2id and entries and photos are encrypted with AES-256-GCM.
-- Encrypted backup and restore: a passphrase-protected file you control.
-
-PERMISSIONS, IN PLAIN WORDS
-- Notifications: to show the optional daily writing reminder. A boot-completed permission lets Android restore that reminder after a restart.
-- Biometrics: only for the optional fingerprint / face unlock.
-- Internet: only to check GitHub for a new version and download it. The store build has no update check and makes no network requests.
-- Reflect does not ask for contacts, location or microphone.
-
-Free and open source under the MIT license.
+Free and open source under the MIT licence.
