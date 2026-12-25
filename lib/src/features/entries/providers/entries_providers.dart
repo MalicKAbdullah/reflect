@@ -70,7 +70,8 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
     state = AsyncData(entries);
   }
 
-  /// Deletes the entry and its encrypted photo attachment files.
+  /// Deletes the entry, its unsaved changes and the encrypted photo files of
+  /// both.
   Future<void> deleteEntry(String id) async {
     final current = await future;
     JournalEntry? victim;
@@ -80,12 +81,15 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
         break;
       }
     }
+    final drafts = ref.read(draftsProvider);
+    final photoIds = {...?victim?.photoIds, ...?drafts[id]?.photoIds};
     final entries = current.where((e) => e.id != id).toList();
     await _persist(entries);
     ref.read(searchIndexProvider).removeEntry(id);
     state = AsyncData(entries);
-    if (victim != null && victim.photoIds.isNotEmpty) {
-      await ref.read(attachmentServiceProvider).deletePhotos(victim.photoIds);
+    await drafts.discard(id);
+    if (photoIds.isNotEmpty) {
+      await ref.read(attachmentServiceProvider).deletePhotos(photoIds.toList());
     }
   }
 
@@ -121,6 +125,7 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
     state = AsyncData(entries);
     await service.sweepOrphans({
       for (final entry in entries) ...entry.photoIds,
+      ...ref.read(draftsProvider).photoIds,
     });
   }
 

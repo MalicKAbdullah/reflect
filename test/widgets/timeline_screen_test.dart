@@ -52,6 +52,7 @@ void main() {
           // Fixed date so the On This Day section stays deterministic.
           clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 3))),
           secureStorageProvider.overrideWithValue(FakeSecureStorage()),
+          starPromptProvider.overrideWith((_) => fakeStarPrompt()),
         ],
         child: const MaterialApp(home: TimelineScreen()),
       ),

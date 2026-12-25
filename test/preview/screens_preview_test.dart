@@ -196,6 +196,7 @@ Future<void> _shot(
     ProviderScope(
       overrides: [
         clockProvider.overrideWithValue(FixedClock(now)),
+        starPromptProvider.overrideWith((_) => fakeStarPrompt()),
         secureStorageProvider.overrideWithValue(secure),
         fileStoreProvider.overrideWithValue(InMemoryFileStore()),
         keyDerivationProvider.overrideWithValue(FakeKeyDerivation()),

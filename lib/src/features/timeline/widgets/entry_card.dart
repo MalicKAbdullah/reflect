@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:reflect/src/features/entries/models/journal_entry.dart';
 import 'package:reflect/src/features/entries/models/mood.dart';
+import 'package:reflect/src/features/entries/services/markdown_text.dart';
 import 'package:reflect/src/features/timeline/widgets/tag_chip.dart';
 
 /// Timeline card: mood badge, title and snippet, time, photo count and
@@ -25,7 +26,7 @@ class EntryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SuiteColors.of(context);
-    final snippet = entry.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final snippet = MarkdownText.preview(entry);
 
     return VaultCard(
       onTap: onTap,

@@ -34,6 +34,9 @@ abstract final class Mood {
   static Color container(int mood, Brightness brightness) => color(mood)
       .withValues(alpha: brightness == Brightness.dark ? 0.26 : 0.16);
 
+  /// Rough or low.
+  static bool isLow(int mood) => mood <= 2;
+
   static int _clamp(int mood) => mood.clamp(min, max);
 
   static const List<String> presetTags = [

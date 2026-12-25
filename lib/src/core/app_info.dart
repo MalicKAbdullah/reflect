@@ -5,6 +5,10 @@ import 'package:package_info_plus/package_info_plus.dart';
 abstract final class AppInfo {
   static const String name = 'Reflect';
 
+  /// The GitHub repository: releases to update from, and the page to star.
+  static const String owner = 'MalicKAbdullah';
+  static const String repo = 'reflect';
+
   /// One settings-row line, so it must stay short enough not to truncate.
   static const String privacyBlurb = 'Encrypted, and stays on this device';
 }

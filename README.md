@@ -1,119 +1,148 @@
 <div align="center">
 
-# 📓 Reflect: encrypted offline journal and diary for Android
+<img src="assets/icon/icon.png" alt="Reflect icon" width="96">
 
-### A private space to think.
+# Reflect
 
-An encrypted journal locked with your PIN or fingerprint — calm, searchable, and completely yours.
+A private journal for your thoughts, photos and moods over time.
 
-![License](https://img.shields.io/badge/License-MIT-7C3AED?style=flat-square)
-![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS-7C3AED?style=flat-square)
-![Built with Flutter](https://img.shields.io/badge/Built%20with-Flutter-027DFD?style=flat-square&logo=flutter)
-![Privacy](https://img.shields.io/badge/Data-Offline%20%26%20Encrypted-34D399?style=flat-square)
-![Trackers](https://img.shields.io/badge/Trackers-0-34D399?style=flat-square)
-
-[![Get it on Offlyne](https://img.shields.io/badge/Get_it_on-Offlyne-C81E5B?style=for-the-badge)](https://offlyne-store.vercel.app/reflect)
-[![Download APK](https://img.shields.io/github/v/release/MalicKAbdullah/reflect?label=Download%20APK&style=for-the-badge&color=C81E5B)](https://github.com/MalicKAbdullah/reflect/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/MalicKAbdullah/reflect)](https://github.com/MalicKAbdullah/reflect/releases/latest)
+[![MIT licence](https://img.shields.io/github/license/MalicKAbdullah/reflect)](LICENSE)
+[Reflect on the Offlyne store](https://offlyne-store.vercel.app/reflect)
 
 </div>
 
-> ### 🔒 Private by design
-> Reflect works **completely offline**. Every entry is **encrypted and unlocked only by you** — with a PIN or your fingerprint/face. No account, no servers, no analytics. Your thoughts never leave your device.
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/1-dark.webp"><img src="docs/screenshots/1-light.webp" alt="The Reflect journal with a writing streak and recent entries, each with a mood, title and tags." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2-dark.webp"><img src="docs/screenshots/2-light.webp" alt="A journal entry with headings, a task list and a quote, with its mood and tags." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/3-dark.webp"><img src="docs/screenshots/3-light.webp" alt="Reflect statistics with words written, streaks and a chart of mood over the last 30 days." width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Your journal by day</td>
+    <td align="center">Write in Markdown</td>
+    <td align="center">Mood over time</td>
+  </tr>
+</table>
 
-Reflect is a quiet place to write, remember, and notice patterns over time — built so you can be completely honest, because nobody else can ever read it.
+Reflect is a free, open-source journal and diary app for Android. Write about your day, add photos and a mood, and look back over time. Your entries are locked with a password and stay on your phone. It needs no account.
 
-## ✨ Features
+## Features
 
-**Write freely**
-- Simple, distraction-free entries with an optional title and mood
-- **Full Markdown** formatting — headings, bold, italics, ordered & unordered
-  lists, task lists, blockquotes, inline & fenced code, links, and rules.
-  The editor stays plain-text Markdown source; styling shows when reading.
-- Gentle daily reminder and rotating writing prompts
+- **Private journal**: only you can open your entries.
+- **Writing**: headings, lists and quotes, with a mood and tags on each entry.
+- **Photos**: add pictures from your gallery or camera.
+- **Search**: find words across everything you have written.
+- **Calendar and On This Day**: look back by date.
+- **Mood statistics**: see how your mood and writing change over time.
+- **Writing habit**: a daily goal, a reminder and writing prompts.
+- **Year book**: save a year of entries and photos as a PDF.
+- **Recovery**: a recovery key helps if you forget your password.
+- **Backup**: save a protected copy, by hand or on a schedule.
 
-**Remember more**
-- **Encrypted photo attachments** from your gallery or camera
-- **Full-text search** across everything you've written
-- Calendar view, tags, and an **"On This Day"** look back
+<table>
+  <tr>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/4-dark.webp"><img src="docs/screenshots/4-light.webp" alt="A December calendar marking the days with entries, with the selected day's entry below." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/5-dark.webp"><img src="docs/screenshots/5-light.webp" alt="Search results with the matching words highlighted in several entries." width="100%"></picture></td>
+    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/6-dark.webp"><img src="docs/screenshots/6-light.webp" alt="A journal entry about dinner with a friend with an attached photo." width="100%"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Look back by date</td>
+    <td align="center">Search everything written</td>
+    <td align="center">Photos, encrypted too</td>
+  </tr>
+</table>
 
-**See your patterns**
-- Mood trends, distributions, and writing streaks
-- Writing goals to build the habit
-- Export a beautiful **Year-in-Review PDF** — full Markdown bodies, mood
-  **emoji**, and your **photos** embedded (toggle on export, up to 4 per
-  entry). PDF emoji render monochrome (from a bundled Noto emoji font); the
-  same year book renders identically offline on any device.
+## Install
 
-**Locked down**
-- **PIN + optional biometric unlock**, with auto-lock when you leave the app
-- **Encrypted backup & restore** — a passphrase-protected file you control
+1. On your phone, open the [latest release](https://github.com/MalicKAbdullah/reflect/releases/latest).
+2. Under Assets, download the file named `reflect-v<version>-arm64-v8a.apk`. It fits most phones made since 2017. If Android says the app is not compatible, download `reflect-v<version>-universal.apk`.
+3. Open the downloaded file. Android says your browser is not allowed to install unknown apps. Tap Settings, allow it, go back and tap Install.
+4. Google Play Protect may warn about an app it has not seen or ask to scan it. The source for this app is in this repository if you want to check it first.
+5. Open Reflect, create a password of at least 6 characters, save a recovery key and write your first entry.
+6. The app tells you when a new version is out. Tap the card to download it, then confirm the install. You can switch the check off in Settings.
 
-## 🔒 Privacy & Security
+## Privacy and permissions
 
-Reflect has the strongest lock in the suite, because a journal demands it:
+Entries, titles, moods, tags and photos stay on the phone, encrypted with AES-256-GCM. The key is derived from your password with Argon2id and is cleared from memory when the app locks. If you turn on fingerprint unlock, a copy of the key is kept in storage protected by Android Keystore.
 
-- **Offline.** The only network call is the optional update check: it contacts GitHub only, sends nothing about you, and can be switched off in Settings.
-- **Unlocked by you.** Your data key is derived from your PIN with **Argon2id** (a slow, brute-force-resistant algorithm). It lives only in memory while unlocked and is wiped the moment the app locks.
-- **Encrypted at rest.** Entries and photos are encrypted with **AES-256-GCM**.
-- **Your backups, your key.** Backups use a separate passphrase only you know.
-- **No accounts, no telemetry, no ads.**
+Reflect locks as soon as you leave it, and after 30 seconds to 5 minutes without a touch. Text you have not saved yet is kept encrypted and is there again when you unlock. A year book PDF is not encrypted: it goes to the app you share it with, and Reflect keeps no copy.
 
-## 📸 Screenshots
+Android's own app backup and phone-to-phone transfer leave Reflect's files out. To keep a copy or move phones, use the encrypted backup inside Reflect.
 
-| Timeline | Entry | Mood analytics | Unlock |
-| :---: | :---: | :---: | :---: |
-| _coming soon_ | _coming soon_ | _coming soon_ | _coming soon_ |
+Network requests:
 
-## 🚀 Getting Started
+- If you choose a backup folder that a cloud app syncs, that app uploads the encrypted backup.
+- A link you tap in an entry opens in your browser.
+- The app asks `api.github.com` for the latest version when it opens. You can switch this off in Settings.
+- It downloads an update from GitHub only when you tap to update.
 
-**Prerequisites:** [Flutter SDK](https://docs.flutter.dev/get-started/install) (stable channel) and Android Studio / Xcode.
+There are no accounts, ads, analytics or crash reporting.
+
+| Permission | Why | Optional |
+| --- | --- | --- |
+| Internet | Update check and download | Used only for those |
+| Biometrics, fingerprint | Unlock the journal | Yes |
+| Notifications | The daily writing reminder | Yes |
+| Run at boot | Set the reminder again after a restart | No |
+| Vibrate | Reminder notifications | No |
+| Install packages | Hand a downloaded update to Android's installer | Used only when you update |
+
+## Limits
+
+- If you forget your password, have no recovery key and have not turned on fingerprint unlock, the journal cannot be opened.
+- It restores its own backup files only. It does not import from other journal apps.
+- Releases are for Android only. There is no sync and no web version.
+- No independent security audit has been published.
+
+## Questions
+
+### Can anyone else read my journal?
+
+The entries are encrypted with your password, and Reflect sends them nowhere. Someone who knows your password, or can use a fingerprint enrolled on your phone when fingerprint unlock is on, can open it.
+
+### Does Reflect work offline, without an account?
+
+Yes. There is no account. It goes online only to check for and download updates, and you can switch the check off.
+
+### What if I forget my password?
+
+Use the recovery key to set a new one, or unlock with your fingerprint if you turned that on. Without either, the entries cannot be recovered.
+
+### How do I move my journal to a new phone?
+
+Create an encrypted backup, copy the file over and import it. You can merge it or replace what is there.
+
+### Is Reflect free?
+
+Yes. It is free, open source under the MIT licence, and has no ads or paid tier.
+
+## Build from source
+
+You need Flutter 3.41.3 and the Android SDK.
 
 ```sh
-# 1. Clone
 git clone https://github.com/MalicKAbdullah/reflect.git
 cd reflect
-
-# 2. Install dependencies (also fetches secure-suite-core)
 flutter pub get
-
-# 3. Run on a connected device or emulator
-flutter run
-```
-
-**Build a release APK:**
-
-```sh
+flutter test
 flutter build apk --release
 ```
 
-Run the checks the way CI does:
+Without `android/key.properties` the release build is signed with your debug key, so it cannot update an installed copy from GitHub.
 
-```sh
-flutter analyze
-flutter test
-```
+[How it works](docs/how-it-works.md) describes the design.
 
-## 🏬 Store builds (F-Droid / IzzyOnDroid)
+## More from Offlyne
 
-F-Droid and IzzyOnDroid deliver updates themselves, so their build is made with a
-compile-time flag:
+- [OpenLock](https://offlyne-store.vercel.app/openlock): Keeps your private apps private. Lock any app with a PIN or fingerprint, keep its notifications private and choose when it locks.
+- [Tessera](https://offlyne-store.vercel.app/tessera): Beautiful widgets for your home screen, from clocks and weather to battery and calendar, styled the way you like.
+- [Vaultly](https://offlyne-store.vercel.app/vaultly): One safe place for your passwords, passkeys, cards and two-factor codes, ready to fill in when you sign in.
+- [Aithra](https://offlyne-store.vercel.app/aithra): A private AI assistant that lives on your phone. Talk to it, ask about your photos and documents, and let it help with everyday tasks.
+- [Budgetly](https://offlyne-store.vercel.app/budgetly): A complete picture of your money: spending, budgets, accounts and what you share with friends, all in one place.
+- [Ledgerly](https://offlyne-store.vercel.app/ledgerly): Helps freelancers send invoices, follow payments and see what they earn.
+- [DoseWise](https://offlyne-store.vercel.app/dosewise): Medication reminders for you and the people you care for.
 
-```sh
-flutter build apk --release --dart-define=OFFLYNE_STORE=fdroid
-```
+## Licence
 
-With `OFFLYNE_STORE=fdroid` Reflect removes the **Check for updates** row in Settings,
-the home **update banner**, and every automatic update request. Without the flag
-(the default, and what the GitHub Release APKs use) the in-app updater is on.
-Fastlane listing text and screenshots live in
-[`fastlane/metadata/android/en-US`](fastlane/metadata/android/en-US).
-
-## 🧱 Built With
-
-- **Flutter** & **Dart** — one codebase, Android & iOS
-- **Riverpod** (state) · **go_router** (navigation) · **fl_chart** (analytics) · **pdf** (year book)
-- [**secure-suite-core**](https://github.com/MalicKAbdullah/secure-suite-core) — shared encryption, storage & design system
-
-## 📄 License
-
-[MIT](LICENSE) © 2026 Abdullah Malik — part of the [Secure Suite](https://github.com/MalicKAbdullah/secure-suite-core).
+[MIT](LICENSE), copyright 2026 Abdullah Malik.

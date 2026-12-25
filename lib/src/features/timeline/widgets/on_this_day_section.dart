@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:reflect/src/core/router/app_router.dart';
 import 'package:reflect/src/features/entries/models/mood.dart';
+import 'package:reflect/src/features/entries/services/markdown_text.dart';
 import 'package:reflect/src/features/timeline/services/on_this_day.dart';
 
 /// "On this day" memories: horizontally scrollable cards for entries
@@ -46,7 +47,7 @@ class _MemoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SuiteColors.of(context);
     final entry = memory.entry;
-    final snippet = entry.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final snippet = MarkdownText.preview(entry);
 
     return SizedBox(
       width: 248,

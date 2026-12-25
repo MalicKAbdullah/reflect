@@ -10,6 +10,7 @@ import 'package:reflect/src/features/attachments/services/photo_codec.dart';
 import 'package:reflect/src/features/attachments/services/photo_lru_cache.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
+import 'package:reflect/src/features/entries/services/drafts.dart';
 
 import 'fakes/fakes.dart';
 
@@ -179,6 +180,10 @@ void main() {
           secureStorageProvider.overrideWithValue(FakeSecureStorage()),
           fileStoreProvider.overrideWithValue(InMemoryFileStore()),
           attachmentStoreProvider.overrideWithValue(store),
+          draftsProvider.overrideWithValue(
+            Drafts(
+                fileStore: InMemoryFileStore(), cipher: const CipherService()),
+          ),
           keyDerivationProvider.overrideWithValue(FakeKeyDerivation()),
           clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 3))),
         ],
