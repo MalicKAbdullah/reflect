@@ -1,3 +1,5 @@
+import 'package:reflect/src/features/entries/services/drafts.dart';
+import 'package:core_crypto/core_crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reflect/src/core/di.dart';
@@ -19,6 +21,9 @@ void main() {
       overrides: [
         secureStorageProvider.overrideWithValue(FakeSecureStorage()),
         fileStoreProvider.overrideWithValue(InMemoryFileStore()),
+        draftsProvider.overrideWithValue(
+          Drafts(fileStore: InMemoryFileStore(), cipher: const CipherService()),
+        ),
         keyDerivationProvider.overrideWithValue(FakeKeyDerivation()),
         clockProvider.overrideWithValue(clock),
       ],
