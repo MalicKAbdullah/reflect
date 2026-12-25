@@ -1,0 +1,6 @@
+Adding a photo with the camera or restoring a backup no longer locks Reflect halfway.
+Writing you have not saved comes back after a lock.
+Android's own app backup no longer copies Reflect's files. Use Backup to keep a copy or move phones.
+No unencrypted photo copies or year book PDFs stay behind.
+Previews show plain text instead of Markdown marks.
+Star on GitHub is in Settings, and the Timeline may ask after two weeks.

@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/core/security/system_handoff.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/settings/providers/settings_providers.dart';
 
-/// Locks the session when the app is backgrounded or after a period of user
-/// inactivity.
+/// Locks the session when the app is backgrounded, except for a
+/// [SystemHandoff], or after a period of user inactivity.
 /// Any pointer event resets the inactivity timer.
 class InactivityLocker extends ConsumerStatefulWidget {
   const InactivityLocker({required this.child, super.key});
@@ -20,6 +22,10 @@ class InactivityLocker extends ConsumerStatefulWidget {
 class _InactivityLockerState extends ConsumerState<InactivityLocker>
     with WidgetsBindingObserver {
   Timer? _inactivityTimer;
+
+  /// When a hand-off sent the app to the background. The timer alone cannot
+  /// bound that: it stands still while the phone sleeps.
+  DateTime? _handedOffAt;
 
   @override
   void initState() {
@@ -36,9 +42,19 @@ class _InactivityLockerState extends ConsumerState<InactivityLocker>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
-      _lock();
+    switch (state) {
+      case AppLifecycleState.paused when SystemHandoff.isOpen:
+        _handedOffAt = ref.read(clockProvider).now();
+      case AppLifecycleState.paused || AppLifecycleState.detached:
+        _lock();
+      case AppLifecycleState.resumed:
+        final since = _handedOffAt;
+        _handedOffAt = null;
+        if (since == null) return;
+        final away = ref.read(clockProvider).now().difference(since);
+        if (away >= ref.read(autoLockProvider)) _lock();
+      case AppLifecycleState.inactive || AppLifecycleState.hidden:
+        break;
     }
   }
 

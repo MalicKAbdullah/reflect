@@ -52,6 +52,7 @@ List<Override> _overrides(IUpdateService updates) => [
       secureStorageProvider.overrideWithValue(FakeSecureStorage()),
       clockProvider.overrideWithValue(FixedClock(DateTime(2026, 7, 3))),
       updateServiceProvider.overrideWithValue(updates),
+      starPromptProvider.overrideWith((_) => fakeStarPrompt()),
     ];
 
 void main() {

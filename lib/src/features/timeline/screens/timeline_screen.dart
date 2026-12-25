@@ -1,3 +1,4 @@
+import 'package:core_star/core_star.dart';
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:core_update/core_update.dart';
@@ -15,6 +16,7 @@ import 'package:reflect/src/features/goals/providers/goal_providers.dart';
 import 'package:reflect/src/features/stats/services/journal_stats.dart';
 import 'package:reflect/src/features/goals/widgets/goal_progress_card.dart';
 import 'package:reflect/src/features/timeline/services/on_this_day.dart';
+import 'package:reflect/src/features/timeline/star_ready_provider.dart';
 import 'package:reflect/src/features/timeline/widgets/entry_card.dart';
 import 'package:reflect/src/features/timeline/widgets/on_this_day_section.dart';
 
@@ -91,6 +93,10 @@ class TimelineScreen extends ConsumerWidget {
                         ref.read(updateDismissedProvider.notifier).state = true,
                   ),
                 ),
+              StarCard(
+                prompt: ref.watch(starPromptProvider),
+                ready: ref.watch(starReadyProvider),
+              ),
               _StreakHero(stats: stats, entries: entries, now: now),
               if (progress != null)
                 Padding(

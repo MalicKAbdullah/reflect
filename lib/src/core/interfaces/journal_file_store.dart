@@ -3,10 +3,10 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
-/// Abstraction over the encrypted journal file so tests can inject an
+/// One file of already-encrypted bytes. Abstract so tests can inject an
 /// in-memory fake (no platform channels needed).
 abstract interface class IJournalFileStore {
-  /// Returns the raw encrypted bytes, or null when no journal exists yet.
+  /// Returns the raw encrypted bytes, or null when there is no file yet.
   Future<Uint8List?> read();
 
   Future<void> write(Uint8List bytes);
@@ -14,11 +14,11 @@ abstract interface class IJournalFileStore {
   Future<void> delete();
 }
 
-/// Stores the journal as a single file in the app documents directory.
+/// A single file in the app documents directory.
 final class DocumentsJournalFileStore implements IJournalFileStore {
-  const DocumentsJournalFileStore();
+  const DocumentsJournalFileStore(this._fileName);
 
-  static const String _fileName = 'reflect_journal.enc';
+  final String _fileName;
 
   Future<File> _file() async {
     final dir = await getApplicationDocumentsDirectory();

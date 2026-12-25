@@ -1,22 +1,26 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/core/security/system_handoff.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/backup/services/backup_service.dart';
 import 'package:reflect/src/features/backup/widgets/import_preview_dialog.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:reflect/src/features/handoff/handoff_resumer.dart';
 
 /// Encrypted backup: export the journal as a passphrase-protected
 /// `.rfbackup` file, or restore one (merge or replace).
 class BackupScreen extends ConsumerStatefulWidget {
-  const BackupScreen({super.key});
+  const BackupScreen({this.pickedFile, super.key});
+
+  /// A backup file the user picked before the app was locked or stopped.
+  final String? pickedFile;
 
   @override
   ConsumerState<BackupScreen> createState() => _BackupScreenState();
@@ -28,6 +32,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   String? _exportError;
   bool _exporting = false;
   bool _importing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.pickedFile case final path?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _restore(path));
+    }
+  }
 
   @override
   void dispose() {
@@ -72,14 +84,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         if (proceed != true) return;
       }
       if (!mounted) return;
-      final dir = await getTemporaryDirectory();
-      final name = BackupService.suggestedFileName(
-        ref.read(clockProvider).now(),
-      );
-      final file = File('${dir.path}${Platform.pathSeparator}$name');
-      await file.writeAsString(json, flush: true);
-      await Share.shareXFiles([XFile(file.path)], subject: 'Reflect backup');
-      await file.delete();
+      await ref.read(fileSharerProvider).share(
+            name: BackupService.suggestedFileName(
+              ref.read(clockProvider).now(),
+            ),
+            bytes: utf8.encode(json),
+            subject: 'Reflect backup',
+          );
       if (mounted) {
         _passphraseController.clear();
         _confirmController.clear();
@@ -94,11 +105,25 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   }
 
   Future<void> _import() async {
+    final picker = ref.read(backupFilePickerProvider);
+    final resumer = ref.read(handoffResumerProvider);
+    final String? path;
+    try {
+      path = await SystemHandoff.run(picker.pick);
+    } on PlatformException {
+      _showSnack('Could not read that file');
+      return;
+    }
+    if (ref.read(sessionProvider) != AuthStatus.unlocked) {
+      resumer.keepBackup(path);
+      return;
+    }
+    if (path != null) await _restore(path);
+  }
+
+  Future<void> _restore(String path) async {
     setState(() => _importing = true);
     try {
-      final picked = await FilePicker.platform.pickFiles();
-      final path = picked?.files.single.path;
-      if (path == null) return;
       final raw = await File(path).readAsString();
       if (!mounted) return;
 

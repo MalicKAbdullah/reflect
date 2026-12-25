@@ -18,7 +18,7 @@ An encrypted journal locked with your PIN or fingerprint — calm, searchable, a
 </div>
 
 > ### 🔒 Private by design
-> Reflect works **completely offline**. Every entry is **encrypted and unlocked only by you** — with a PIN or your fingerprint/face. No account, no servers, no analytics. Your thoughts never leave your device.
+> Writing, searching and looking back all work **offline**. Every entry is **encrypted and unlocked only by you** — with a PIN or your fingerprint/face. No account, no servers, no analytics. Your journal leaves your phone only in a backup or year book you make yourself.
 
 Reflect is a quiet place to write, remember, and notice patterns over time — built so you can be completely honest, because nobody else can ever read it.
 
@@ -52,10 +52,12 @@ Reflect is a quiet place to write, remember, and notice patterns over time — b
 
 Reflect has the strongest lock in the suite, because a journal demands it:
 
-- **Offline.** The only network call is the optional update check: it contacts GitHub only, sends nothing about you, and can be switched off in Settings.
+- **Offline.** Reflect uses the network only to check GitHub for a new version and to download it. It sends nothing about you, and you can switch the check off in Settings.
+- **Not in Android's backup.** Reflect switches off Android's own app backup and phone-to-phone transfer for its files. To keep a copy or move phones, use its encrypted backup.
 - **Unlocked by you.** Your data key is derived from your PIN with **Argon2id** (a slow, brute-force-resistant algorithm). It lives only in memory while unlocked and is wiped the moment the app locks.
 - **Encrypted at rest.** Entries and photos are encrypted with **AES-256-GCM**.
-- **Your backups, your key.** Backups use a separate passphrase only you know.
+- **Unsaved writing is kept.** If Reflect locks while you write, the text is saved encrypted and is there when you unlock.
+- **Your backups, your key.** Backups use a separate passphrase only you know. A year book PDF is not encrypted: it goes to the app you share it with, and Reflect keeps no copy.
 - **No accounts, no telemetry, no ads.**
 
 ## 📸 Screenshots

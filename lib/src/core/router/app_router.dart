@@ -158,7 +158,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.backup,
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, __) => const BackupScreen(),
+        builder: (_, state) => BackupScreen(pickedFile: state.extra as String?),
       ),
       GoRoute(
         path: AppRoutes.search,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
@@ -7,17 +8,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/core/security/system_handoff.dart';
 import 'package:reflect/src/features/attachments/widgets/editor_photo_strip.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
-import 'package:reflect/src/features/entries/providers/draft_providers.dart';
+import 'package:reflect/src/features/entries/models/entry_draft.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
+import 'package:reflect/src/features/entries/services/drafts.dart';
 import 'package:reflect/src/features/entries/services/writing_prompts.dart';
 import 'package:reflect/src/features/entries/widgets/markdown_entry_body.dart';
 import 'package:reflect/src/features/entries/widgets/mood_selector.dart';
 import 'package:reflect/src/features/entries/widgets/tag_selector.dart';
+import 'package:reflect/src/features/handoff/handoff_resumer.dart';
 
-/// Create/edit screen with a daily writing prompt and debounced draft
-/// autosave (in memory only; persisted encrypted on Save).
+/// Create/edit screen with a daily writing prompt. What differs from the saved
+/// entry is kept in [Drafts], on disk once typing pauses.
 class EntryEditorScreen extends ConsumerStatefulWidget {
   const EntryEditorScreen({this.entryId, super.key});
 
@@ -32,6 +36,9 @@ class EntryEditorScreen extends ConsumerStatefulWidget {
 class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   static const Duration _debounce = Duration(milliseconds: 600);
 
+  /// The entry as last saved; empty for a new one.
+  late final EntryDraft _saved;
+  late final Drafts _drafts;
   late final TextEditingController _titleController;
   late final TextEditingController _bodyController;
   Timer? _debounceTimer;
@@ -45,7 +52,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   bool _draftSaved = false;
   bool _preview = false;
 
-  String get _draftKey => widget.entryId ?? DraftsNotifier.newEntryKey;
+  String get _draftKey => widget.entryId ?? Drafts.newEntryKey;
 
   /// Wraps the current selection with [left]/[right] (e.g. ** for bold),
   /// or inserts the pair at the cursor when nothing is selected.
@@ -82,46 +89,58 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     final entry = widget.entryId == null
         ? null
         : ref.read(entryByIdProvider(widget.entryId!));
-    final draft = ref.read(draftsProvider)[_draftKey];
+    _saved = entry == null
+        ? const EntryDraft()
+        : EntryDraft(
+            title: entry.title,
+            body: entry.body,
+            mood: entry.mood,
+            tags: entry.tags,
+            photoIds: entry.photoIds,
+          );
+    _drafts = ref.read(draftsProvider)..opened(_draftKey);
+    final shown = _drafts[_draftKey] ?? _saved;
 
-    _titleController =
-        TextEditingController(text: draft?.title ?? entry?.title ?? '');
-    _bodyController =
-        TextEditingController(text: draft?.body ?? entry?.body ?? '');
-    _mood = draft?.mood ?? entry?.mood ?? 3;
-    _tags = draft?.tags ?? entry?.tags ?? const [];
-    _photoIds = List.of(draft?.photoIds ?? entry?.photoIds ?? const []);
+    _titleController = TextEditingController(text: shown.title);
+    _bodyController = TextEditingController(text: shown.body);
+    _mood = shown.mood;
+    _tags = shown.tags;
+    _photoIds = List.of(shown.photoIds);
+    _addedPhotoIds.addAll(
+      shown.photoIds.where((id) => !_saved.photoIds.contains(id)),
+    );
 
-    _titleController.addListener(_scheduleDraftSave);
-    _bodyController.addListener(_scheduleDraftSave);
+    _titleController.addListener(_onChanged);
+    _bodyController.addListener(_onChanged);
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    unawaited(_drafts.closed(_draftKey));
     _titleController.dispose();
     _bodyController.dispose();
     super.dispose();
   }
 
-  void _scheduleDraftSave() {
+  /// The draft follows every keystroke, so a lock at any moment has it.
+  void _onChanged() {
+    _drafts.update(_draftKey, _draft == _saved ? null : _draft);
     _debounceTimer?.cancel();
-    _debounceTimer = Timer(_debounce, _saveDraft);
+    _debounceTimer = Timer(_debounce, _writeDraft);
   }
 
-  void _saveDraft() {
-    if (!mounted) return;
-    ref.read(draftsProvider.notifier).save(
-          _draftKey,
-          EntryDraft(
-            title: _titleController.text,
-            body: _bodyController.text,
-            mood: _mood,
-            tags: _tags,
-            photoIds: List.of(_photoIds),
-          ),
-        );
-    setState(() => _draftSaved = true);
+  EntryDraft get _draft => EntryDraft(
+        title: _titleController.text,
+        body: _bodyController.text,
+        mood: _mood,
+        tags: _tags,
+        photoIds: List.of(_photoIds),
+      );
+
+  Future<void> _writeDraft() async {
+    await _drafts.flush();
+    if (mounted) setState(() => _draftSaved = _drafts[_draftKey] != null);
   }
 
   Future<void> _save() async {
@@ -134,7 +153,11 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     }
     final notifier = ref.read(entriesProvider.notifier);
     final title = _titleController.text.trim();
-    if (widget.isNew) {
+    final entry =
+        widget.isNew ? null : ref.read(entryByIdProvider(widget.entryId!));
+    // Restoring a backup can replace the entry a draft was started on; what
+    // was written then becomes a new one.
+    if (entry == null) {
       await notifier.addEntry(
         title: title,
         body: body,
@@ -143,28 +166,26 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         photoIds: List.of(_photoIds),
       );
     } else {
-      final entry = ref.read(entryByIdProvider(widget.entryId!));
-      if (entry != null) {
-        await notifier.updateEntry(
-          entry.copyWith(
-            title: title,
-            body: body,
-            mood: _mood,
-            tags: _tags,
-            photoIds: List.of(_photoIds),
-          ),
-        );
-        // Photos removed from a saved entry are deleted only now, so
-        // backing out of the edit never loses them.
-        final dropped =
-            entry.photoIds.where((id) => !_photoIds.contains(id)).toList();
-        if (dropped.isNotEmpty) {
-          await ref.read(attachmentServiceProvider).deletePhotos(dropped);
-        }
+      await notifier.updateEntry(
+        entry.copyWith(
+          title: title,
+          body: body,
+          mood: _mood,
+          tags: _tags,
+          photoIds: List.of(_photoIds),
+        ),
+      );
+      // Photos removed from a saved entry are deleted only now, so
+      // backing out of the edit never loses them.
+      final dropped =
+          entry.photoIds.where((id) => !_photoIds.contains(id)).toList();
+      if (dropped.isNotEmpty) {
+        await ref.read(attachmentServiceProvider).deletePhotos(dropped);
       }
     }
     _addedPhotoIds.clear();
-    ref.read(draftsProvider.notifier).discard(_draftKey);
+    _debounceTimer?.cancel();
+    await _drafts.discard(_draftKey);
     if (mounted) context.pop();
   }
 
@@ -188,30 +209,27 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     );
     if (confirmed != true || !mounted) return;
     await ref.read(entriesProvider.notifier).deleteEntry(widget.entryId!);
-    // Photos added during this edit were never saved onto the entry, so
-    // the delete cascade cannot know about them.
-    if (_addedPhotoIds.isNotEmpty) {
-      await ref
-          .read(attachmentServiceProvider)
-          .deletePhotos(List.of(_addedPhotoIds));
-      _addedPhotoIds.clear();
-    }
-    ref.read(draftsProvider.notifier).discard(_draftKey);
     if (mounted) context.pop();
   }
 
   Future<void> _addPhoto(ImageSource source) async {
     setState(() => _photoBusy = true);
     try {
-      final picked = await ImagePicker().pickImage(
-        source: source,
-        requestFullMetadata: false,
-      );
-      if (picked == null) return;
-      final bytes = await picked.readAsBytes();
       final session = ref.read(sessionProvider.notifier);
-      final id = await ref.read(attachmentServiceProvider).importPhoto(
-            original: bytes,
+      // Android may stop the app behind the picker. An untouched entry is
+      // kept too, for the photo to come back to.
+      _drafts.update(_draftKey, _draft);
+      await _drafts.flush();
+      final picker = ref.read(photoPickerProvider);
+      final resumer = ref.read(handoffResumerProvider);
+      final photo = await SystemHandoff.run(() => picker.pick(source));
+      if (ref.read(sessionProvider) != AuthStatus.unlocked) {
+        resumer.keepPhoto(photo);
+        return;
+      }
+      if (photo == null) return;
+      final id = await ref.read(attachmentServiceProvider).importPicked(
+            File(photo),
             key: session.dataKey,
             salt: session.salt,
           );
@@ -228,17 +246,19 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         _photoIds = [..._photoIds, id];
         _addedPhotoIds.add(id);
       });
-      _scheduleDraftSave();
     } catch (_) {
       _photoSnack('Could not add the photo');
     } finally {
-      if (mounted) setState(() => _photoBusy = false);
+      if (mounted) {
+        setState(() => _photoBusy = false);
+        _onChanged();
+      }
     }
   }
 
   Future<void> _removePhoto(String id) async {
     setState(() => _photoIds = _photoIds.where((p) => p != id).toList());
-    _scheduleDraftSave();
+    _onChanged();
     if (_addedPhotoIds.remove(id)) {
       // Never referenced by a saved entry — safe to delete right away.
       await ref.read(attachmentServiceProvider).deletePhoto(id);
@@ -365,7 +385,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
             selected: _mood,
             onChanged: (mood) {
               setState(() => _mood = mood);
-              _scheduleDraftSave();
+              _onChanged();
             },
           ),
           const SizedBox(height: AppSpacing.md),
@@ -382,7 +402,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
             selected: _tags,
             onChanged: (tags) {
               setState(() => _tags = tags);
-              _scheduleDraftSave();
+              _onChanged();
             },
           ),
           const SizedBox(height: AppSpacing.xxl),

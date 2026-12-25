@@ -23,6 +23,7 @@ LOCKED DOWN
 PERMISSIONS, IN PLAIN WORDS
 - Notifications: to show the optional daily writing reminder. A boot-completed permission lets Android restore that reminder after a restart.
 - Biometrics: only for the optional fingerprint / face unlock.
-- Reflect does not ask for contacts, location or microphone. The store build declares no network permission.
+- Internet: only to check GitHub for a new version and download it. The store build has no update check and makes no network requests.
+- Reflect does not ask for contacts, location or microphone.
 
 Free and open source under the MIT license.

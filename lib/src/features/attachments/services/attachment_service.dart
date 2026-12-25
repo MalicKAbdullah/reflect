@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_crypto/core_crypto.dart';
@@ -42,6 +43,18 @@ final class AttachmentService {
     await _writeEncrypted(id, jpeg, key, salt);
     cache.put(id, jpeg);
     return id;
+  }
+
+  /// Like [importPhoto] for a photo the picker or camera copied into the
+  /// app's cache. The copy is not encrypted, so it does not stay.
+  Future<String?> importPicked(
+    File copy, {
+    required Uint8List key,
+    required Uint8List salt,
+  }) async {
+    final original = await copy.readAsBytes();
+    await copy.delete();
+    return importPhoto(original: original, key: key, salt: salt);
   }
 
   /// Decrypts the photo for [id] (cache-first). Returns null when the file

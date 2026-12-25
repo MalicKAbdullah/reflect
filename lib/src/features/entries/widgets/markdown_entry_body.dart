@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:reflect/src/features/entries/services/markdown_text.dart';
 
 /// Renders a journal entry body as full CommonMark (GitHub-flavored):
 /// headings, bold/italic, ordered & unordered lists, task lists,
@@ -299,7 +300,8 @@ class _MarkdownBuilder {
     final spans = <InlineSpan>[];
     for (final node in nodes ?? const <md.Node>[]) {
       if (node is md.Text) {
-        spans.add(TextSpan(text: _unescape(node.text), style: style));
+        spans.add(
+            TextSpan(text: MarkdownText.unescape(node.text), style: style));
       } else if (node is md.Element) {
         spans.addAll(_inlineElement(node, style));
       }
@@ -371,16 +373,5 @@ class _MarkdownBuilder {
     } catch (_) {
       // Opening the link failed — fail quietly, never crash the reader.
     }
-  }
-
-  static String _unescape(String text) {
-    if (!text.contains('&')) return text;
-    return text
-        .replaceAll('&amp;', '&')
-        .replaceAll('&lt;', '<')
-        .replaceAll('&gt;', '>')
-        .replaceAll('&quot;', '"')
-        .replaceAll('&#39;', "'")
-        .replaceAll('&apos;', "'");
   }
 }

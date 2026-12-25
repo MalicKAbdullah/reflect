@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:core_star/core_star.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:reflect/src/core/clock.dart';
 import 'package:reflect/src/core/interfaces/attachment_store.dart';
@@ -165,3 +166,31 @@ final class FakeBiometricAuth implements IBiometricAuth {
     return authenticates;
   }
 }
+
+/// In-memory answer to the star card.
+final class MemoryStarStore implements StarStore {
+  String? value;
+
+  @override
+  Future<String?> read() async => value;
+
+  @override
+  Future<void> write(String value) async => this.value = value;
+}
+
+/// A star request without platform channels. It is never due while
+/// [installedAt] is null.
+StarPrompt fakeStarPrompt({
+  DateTime? installedAt,
+  Future<bool> Function(Uri)? launch,
+}) =>
+    StarPrompt(
+      const StarProject(
+        appName: 'Reflect',
+        owner: 'MalicKAbdullah',
+        repo: 'reflect',
+      ),
+      store: MemoryStarStore(),
+      installTime: () async => installedAt,
+      launch: launch,
+    );

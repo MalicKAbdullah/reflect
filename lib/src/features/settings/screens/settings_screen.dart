@@ -1,15 +1,14 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_backup/core_backup.dart';
+import 'package:core_star/core_star.dart';
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:core_update/core_update.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:reflect/src/core/app_info.dart';
 import 'package:reflect/src/core/router/app_router.dart';
 import 'package:reflect/src/core/store_build.dart';
@@ -23,7 +22,6 @@ import 'package:reflect/src/features/yearbook/services/year_book_pdf_service.dar
 import 'package:reflect/src/features/yearbook/services/year_book_photo_loader.dart';
 import 'package:reflect/src/features/yearbook/widgets/year_book_export_sheet.dart';
 import 'package:reflect/src/core/di.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:reflect/src/features/settings/widgets/goal_picker_sheet.dart';
 import 'package:reflect/src/features/goals/providers/goal_providers.dart';
 
@@ -204,6 +202,7 @@ class SettingsScreen extends ConsumerWidget {
                   title: 'Privacy',
                   subtitle: AppInfo.privacyBlurb,
                 ),
+                StarTile(prompt: ref.watch(starPromptProvider)),
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -305,6 +304,7 @@ class SettingsScreen extends ConsumerWidget {
       ),
     ));
 
+    final Uint8List bytes;
     try {
       // Photos are AES-encrypted on disk; decrypt them here (main isolate,
       // with the session key) before the render runs off-thread.
@@ -317,32 +317,26 @@ class SettingsScreen extends ConsumerWidget {
               maxPerEntry: YearBookPdfService.maxPhotosPerEntry,
             )
           : const <String, Uint8List>{};
-      final bytes = await YearBookPdfService.renderInBackground(
+      bytes = await YearBookPdfService.renderInBackground(
         year: year,
         entries: entries,
         photos: photos,
         includePhotos: choice.includePhotos,
       );
-      final dir = await getTemporaryDirectory();
-      final file = File(
-        '${dir.path}${Platform.pathSeparator}'
-        '${YearBookPdfService.suggestedFileName(year)}',
-      );
-      await file.writeAsBytes(bytes, flush: true);
-      if (context.mounted) {
-        Navigator.of(context, rootNavigator: true).pop(); // Progress.
-      }
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'Reflect — $year in review',
-      );
-      await file.delete();
     } catch (_) {
       if (context.mounted) {
         Navigator.of(context, rootNavigator: true).pop(); // Progress.
         _snack(context, 'The year book could not be created');
       }
+      return;
     }
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop(); // Progress.
+    await ref.read(fileSharerProvider).share(
+          name: YearBookPdfService.suggestedFileName(year),
+          bytes: bytes,
+          subject: 'Reflect — $year in review',
+        );
   }
 
   void _snack(BuildContext context, String message) {
@@ -444,7 +438,8 @@ class SettingsScreen extends ConsumerWidget {
 }
 
 /// "Check for updates on open" toggle + a manual "Check now", backed by
-/// core_update. On by default; the only network call the app makes.
+/// core_update. On by default; checking and downloading an update is the app's
+/// only network use.
 class UpdateSection extends ConsumerStatefulWidget {
   const UpdateSection({super.key});
 

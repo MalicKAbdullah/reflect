@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -147,6 +148,11 @@ final class SessionNotifier extends Notifier<AuthStatus> {
           newKey: result.key,
           newSalt: result.salt,
         );
+    await ref.read(draftsProvider).rekey(
+          oldKey: result.previousKey,
+          newKey: result.key,
+          newSalt: result.salt,
+        );
     // Keep biometric unlock working with the freshly derived key.
     await ref.read(biometricUnlockServiceProvider).refreshKey(result.key);
     final previous = result.previousKey;
@@ -157,9 +163,10 @@ final class SessionNotifier extends Notifier<AuthStatus> {
     }
   }
 
-  /// Zeroes the in-memory key, drops decrypted photo bytes, and returns to
-  /// the locked state.
+  /// Keeps unsaved writing encrypted, zeroes the in-memory key, drops
+  /// decrypted photo bytes, and returns to the locked state.
   void lock() {
+    unawaited(ref.read(draftsProvider).lock());
     _wipe();
     ref.read(attachmentServiceProvider).clearCache();
     if (state == AuthStatus.unlocked) state = AuthStatus.locked;
@@ -168,6 +175,7 @@ final class SessionNotifier extends Notifier<AuthStatus> {
   Future<void> eraseAll() async {
     _wipe();
     await ref.read(attachmentServiceProvider).eraseAll();
+    await ref.read(draftsProvider).erase();
     await ref.read(reminderSchedulerProvider).cancel();
     await _auth.eraseAll();
     state = AuthStatus.needsSetup;
@@ -175,6 +183,8 @@ final class SessionNotifier extends Notifier<AuthStatus> {
 
   Future<void> _adopt(UnlockSuccess result, {bool biometric = false}) async {
     _recoveryOfferDue = await _auth.recoveryOfferDue();
+    // Before the state changes: an editor reads its draft as it opens.
+    await ref.read(draftsProvider).unlock(key: result.key, salt: result.salt);
     _wipe();
     _key = result.key;
     _salt = result.salt;

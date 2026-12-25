@@ -4,12 +4,14 @@ import 'dart:typed_data';
 
 import 'package:core_backup/core_backup.dart';
 import 'package:core_crypto/core_crypto.dart';
+import 'package:core_star/core_star.dart';
 import 'package:core_storage/core_storage.dart';
 import 'package:core_theme/core_theme.dart';
 import 'package:core_update/core_update.dart';
 import 'package:reflect/src/core/store_build.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:reflect/src/core/app_info.dart';
 import 'package:reflect/src/core/clock.dart';
 import 'package:reflect/src/core/interfaces/attachment_store.dart';
@@ -17,6 +19,10 @@ import 'package:reflect/src/core/interfaces/biometric_auth.dart';
 import 'package:reflect/src/core/interfaces/journal_file_store.dart';
 import 'package:reflect/src/core/interfaces/key_derivation.dart';
 import 'package:reflect/src/core/interfaces/reminder_scheduler.dart';
+import 'package:reflect/src/core/interfaces/system_pickers.dart';
+import 'package:reflect/src/core/security/file_sharer.dart';
+import 'package:reflect/src/core/security/handoff_backup_folder.dart';
+import 'package:reflect/src/core/security/handoff_cache.dart';
 import 'package:reflect/src/features/attachments/services/attachment_service.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/auth/services/biometric_unlock_service.dart';
@@ -24,6 +30,8 @@ import 'package:reflect/src/features/auth/services/pin_auth_service.dart';
 import 'package:reflect/src/features/backup/services/backup_service.dart';
 import 'package:reflect/src/features/entries/data/journal_repository.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
+import 'package:reflect/src/features/entries/services/drafts.dart';
+import 'package:share_plus/share_plus.dart';
 
 /// Composition root. Tests override the leaf providers (storage, file store,
 /// key derivation, clock) with in-memory fakes — no platform channels.
@@ -34,7 +42,7 @@ final secureStorageProvider = Provider<ISecureStorage>(
 );
 
 final fileStoreProvider = Provider<IJournalFileStore>(
-  (_) => const DocumentsJournalFileStore(),
+  (_) => const DocumentsJournalFileStore('reflect_journal.enc'),
 );
 
 final cipherServiceProvider = Provider<CipherService>(
@@ -83,11 +91,39 @@ final backupServiceProvider = Provider<BackupService>(
   ),
 );
 
+final draftsProvider = Provider<Drafts>(
+  (ref) => Drafts(
+    fileStore: const DocumentsJournalFileStore('reflect_drafts.enc'),
+    cipher: ref.watch(cipherServiceProvider),
+  ),
+);
+
+final handoffCacheProvider = Provider<HandoffCache>(
+  (_) => const HandoffCache(getTemporaryDirectory),
+);
+
+final fileSharerProvider = Provider<FileSharer>(
+  (ref) => FileSharer(
+    cache: ref.watch(handoffCacheProvider),
+    sheet: (path, subject) =>
+        Share.shareXFiles([XFile(path)], subject: subject),
+  ),
+);
+
+final photoPickerProvider = Provider<IPhotoPicker>((_) => SystemPhotoPicker());
+
+final backupFilePickerProvider = Provider<IBackupFilePicker>(
+  (_) => Platform.isAndroid
+      ? const AndroidBackupFilePicker()
+      : const PluginBackupFilePicker(),
+);
+
 /// Backup destination folder (shared engine). Android uses the Storage Access
 /// Framework so a Google Drive folder can be picked; iOS uses app documents.
 final backupFolderProvider = Provider<IBackupFolder>(
-  (ref) =>
-      Platform.isAndroid ? SafBackupFolder() : const AppDocumentsBackupFolder(),
+  (ref) => Platform.isAndroid
+      ? HandoffBackupFolder(SafBackupFolder())
+      : const AppDocumentsBackupFolder(),
 );
 
 /// Scheduled auto-backup engine (shared core_backup), namespaced to Reflect.
@@ -156,7 +192,7 @@ final appearanceProvider = Provider<AppearanceController>(
 const String updateAutoCheckKey = 'reflect_update_autocheck';
 
 final updateServiceProvider = Provider<IUpdateService>(
-  (_) => GithubUpdateService(owner: 'MalicKAbdullah', repo: 'reflect'),
+  (_) => GithubUpdateService(owner: AppInfo.owner, repo: AppInfo.repo),
 );
 
 /// Auto-check preference (persisted; on by default). Toggle in Settings.
@@ -179,3 +215,16 @@ final updateCheckProvider = FutureProvider<UpdateInfo?>((ref) async {
 
 /// Session-only dismissal of the update banner.
 final updateDismissedProvider = StateProvider<bool>((_) => false);
+
+/// The quiet request for a GitHub star (core_star).
+final starPromptProvider = Provider<StarPrompt>((ref) {
+  final prompt = StarPrompt(
+    const StarProject(
+      appName: AppInfo.name,
+      owner: AppInfo.owner,
+      repo: AppInfo.repo,
+    ),
+  );
+  ref.onDispose(prompt.dispose);
+  return prompt;
+});

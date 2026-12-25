@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:reflect/src/core/router/app_router.dart';
 import 'package:reflect/src/features/entries/models/mood.dart';
+import 'package:reflect/src/features/entries/services/markdown_text.dart';
 import 'package:reflect/src/features/search/providers/search_providers.dart';
 import 'package:reflect/src/features/search/widgets/highlighted_snippet.dart';
 
@@ -142,7 +143,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 HighlightedSnippet(
-                                  text: entry.body,
+                                  text: MarkdownText.preview(entry),
                                   query: query,
                                 ),
                               ],
