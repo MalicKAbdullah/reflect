@@ -14,14 +14,9 @@ A private journal for your thoughts, photos and moods over time.
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/1-dark.webp"><img src="docs/screenshots/1-light.webp" alt="The Reflect journal with a writing streak and recent entries, each with a mood, title and tags." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/2-dark.webp"><img src="docs/screenshots/2-light.webp" alt="A journal entry with headings, a task list and a quote, with its mood and tags." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/3-dark.webp"><img src="docs/screenshots/3-light.webp" alt="Reflect statistics with words written, streaks and a chart of mood over the last 30 days." width="100%"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Your journal by day</td>
-    <td align="center">Write in Markdown</td>
-    <td align="center">Mood over time</td>
+    <td width="33%"><img src="docs/pictures/1.webp" alt="Reflect: A private place for your day" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/2.webp" alt="Reflect: Write it down your way" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/3.webp" alt="Reflect: Keep the photo with the story" width="100%"></td>
   </tr>
 </table>
 
@@ -42,14 +37,9 @@ Reflect is a free, open-source journal and diary app for Android. Write about yo
 
 <table>
   <tr>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/4-dark.webp"><img src="docs/screenshots/4-light.webp" alt="A December calendar marking the days with entries, with the selected day's entry below." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/5-dark.webp"><img src="docs/screenshots/5-light.webp" alt="Search results with the matching words highlighted in several entries." width="100%"></picture></td>
-    <td width="33%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/6-dark.webp"><img src="docs/screenshots/6-light.webp" alt="A journal entry about dinner with a friend with an attached photo." width="100%"></picture></td>
-  </tr>
-  <tr>
-    <td align="center">Look back by date</td>
-    <td align="center">Search everything written</td>
-    <td align="center">Photos, encrypted too</td>
+    <td width="33%"><img src="docs/pictures/4.webp" alt="Reflect: See how your month felt" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/5.webp" alt="Reflect: Go back to any day" width="100%"></td>
+    <td width="33%"><img src="docs/pictures/6.webp" alt="Reflect: Find any moment again" width="100%"></td>
   </tr>
 </table>
 
