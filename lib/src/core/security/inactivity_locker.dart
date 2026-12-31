@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/core/security/foreground_work.dart';
 import 'package:reflect/src/core/security/system_handoff.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/settings/providers/settings_providers.dart';
 
 /// Locks the session when the app is backgrounded, except for a
-/// [SystemHandoff], or after a period of user inactivity.
+/// [SystemHandoff], or after a period of user inactivity without
+/// [ForegroundWork].
 /// Any pointer event resets the inactivity timer.
 class InactivityLocker extends ConsumerStatefulWidget {
   const InactivityLocker({required this.child, super.key});
@@ -63,10 +65,18 @@ class _InactivityLockerState extends ConsumerState<InactivityLocker>
     ref.read(sessionProvider.notifier).lock();
   }
 
+  void _onIdle() {
+    if (ref.read(foregroundWorkProvider).isRunning) {
+      _resetTimer();
+    } else {
+      _lock();
+    }
+  }
+
   void _resetTimer() {
     _inactivityTimer?.cancel();
     if (ref.read(sessionProvider) != AuthStatus.unlocked) return;
-    _inactivityTimer = Timer(ref.read(autoLockProvider), _lock);
+    _inactivityTimer = Timer(ref.read(autoLockProvider), _onIdle);
   }
 
   @override

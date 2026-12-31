@@ -7,8 +7,8 @@ import 'package:reflect/src/features/entries/models/mood.dart';
 import 'package:reflect/src/features/entries/services/markdown_text.dart';
 import 'package:reflect/src/features/timeline/widgets/tag_chip.dart';
 
-/// Timeline card: mood badge, title and snippet, time, photo count and
-/// tappable tags.
+/// Timeline card: mood badge, title and snippet, time, photo and file
+/// counts and tappable tags.
 class EntryCard extends StatelessWidget {
   const EntryCard({
     required this.entry,
@@ -65,20 +65,20 @@ class EntryCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
-                    if (entry.photoIds.isNotEmpty) ...[
-                      Icon(
-                        Icons.photo_outlined,
-                        size: 14,
-                        color: c.textTertiary,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        '${entry.photoIds.length}',
-                        style: AppTextStyles.caption
-                            .copyWith(color: c.textTertiary),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
+                    for (final (icon, count) in [
+                      (Icons.photo_outlined, entry.photoIds.length),
+                      (Icons.attach_file, entry.files.length),
+                    ])
+                      if (count > 0) ...[
+                        Icon(icon, size: 14, color: c.textTertiary),
+                        const SizedBox(width: 2),
+                        Text(
+                          '$count',
+                          style: AppTextStyles.caption
+                              .copyWith(color: c.textTertiary),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
                     Text(
                       _time.format(entry.createdAt),
                       style:

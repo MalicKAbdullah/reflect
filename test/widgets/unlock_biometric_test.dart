@@ -23,6 +23,7 @@ void main() {
   List<Override> overrides() => [
         secureStorageProvider.overrideWithValue(storage),
         fileStoreProvider.overrideWithValue(fileStore),
+        entryFileStoreProvider.overrideWithValue(emptyEntryFileStore),
         draftsProvider.overrideWithValue(
           Drafts(fileStore: InMemoryFileStore(), cipher: const CipherService()),
         ),

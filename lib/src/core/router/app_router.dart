@@ -2,6 +2,7 @@ import 'package:core_lock/core_lock.dart' show RecoveryKeyView;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:reflect/src/core/interfaces/documents.dart';
 import 'package:reflect/src/core/shell/home_shell.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/auth/screens/recovery_screens.dart';
@@ -129,7 +130,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.newEntry,
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, __) => const EntryEditorScreen(),
+        builder: (_, state) => EntryEditorScreen(
+          pickedFiles: state.extra as List<PickedDocument>? ?? const [],
+        ),
       ),
       GoRoute(
         path: '/entry/:id',
@@ -140,8 +143,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/entry/:id/edit',
         parentNavigatorKey: _rootNavigatorKey,
-        builder: (_, state) =>
-            EntryEditorScreen(entryId: state.pathParameters['id']),
+        builder: (_, state) => EntryEditorScreen(
+          entryId: state.pathParameters['id'],
+          pickedFiles: state.extra as List<PickedDocument>? ?? const [],
+        ),
       ),
       GoRoute(
         path: '/tag/:tag',

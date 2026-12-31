@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:reflect/src/features/attachments/models/entry_file.dart';
 
 /// A single journal entry. Immutable; JSON round-trips losslessly.
 @immutable
@@ -12,6 +13,7 @@ final class JournalEntry {
     this.title = '',
     this.tags = const [],
     this.photoIds = const [],
+    this.files = const [],
   });
 
   factory JournalEntry.fromJson(Map<String, dynamic> json) {
@@ -27,6 +29,11 @@ final class JournalEntry {
       photoIds: ((json['photoIds'] as List<dynamic>?) ?? const [])
           .map((dynamic id) => id as String)
           .toList(),
+      // Absent on entries written before files could be attached.
+      files: [
+        for (final file in json['files'] as List<dynamic>? ?? const [])
+          EntryFile.fromJson(file as Map<String, dynamic>),
+      ],
       createdAt: DateTime.parse(json['createdAt'] as String),
       updatedAt: DateTime.parse(json['updatedAt'] as String),
     );
@@ -42,6 +49,10 @@ final class JournalEntry {
 
   /// Ids of encrypted photo attachments (see AttachmentService).
   final List<String> photoIds;
+  final List<EntryFile> files;
+
+  /// The date and time the entry is about: when it was written, unless the
+  /// user chose another.
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -52,6 +63,7 @@ final class JournalEntry {
         'mood': mood,
         'tags': tags,
         'photoIds': photoIds,
+        'files': [for (final file in files) file.toJson()],
         'createdAt': createdAt.toIso8601String(),
         'updatedAt': updatedAt.toIso8601String(),
       };
@@ -62,6 +74,8 @@ final class JournalEntry {
     int? mood,
     List<String>? tags,
     List<String>? photoIds,
+    List<EntryFile>? files,
+    DateTime? createdAt,
     DateTime? updatedAt,
   }) {
     return JournalEntry(
@@ -71,12 +85,13 @@ final class JournalEntry {
       mood: mood ?? this.mood,
       tags: tags ?? this.tags,
       photoIds: photoIds ?? this.photoIds,
-      createdAt: createdAt,
+      files: files ?? this.files,
+      createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
-  /// Local calendar date of creation (timezone-safe for grouping).
+  /// Local calendar date of the entry (timezone-safe for grouping).
   DateTime get localDate =>
       DateTime(createdAt.year, createdAt.month, createdAt.day);
 
@@ -89,6 +104,7 @@ final class JournalEntry {
       other.mood == mood &&
       listEquals(other.tags, tags) &&
       listEquals(other.photoIds, photoIds) &&
+      listEquals(other.files, files) &&
       other.createdAt == createdAt &&
       other.updatedAt == updatedAt;
 

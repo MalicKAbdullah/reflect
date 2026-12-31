@@ -2,13 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/core/interfaces/documents.dart';
 import 'package:reflect/src/core/router/app_router.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
 import 'package:reflect/src/features/entries/services/drafts.dart';
 
 /// After an unlock, picks up what the user was doing when the session ended:
-/// an entry being written, with the photo a picker brought back for it, or a
+/// an entry being written, with the photo or files picked for it, or a
 /// backup picked for restoring.
 final handoffResumerProvider = Provider<HandoffResumer>(HandoffResumer.new);
 
@@ -21,13 +22,20 @@ final class HandoffResumer {
   String? _photo;
   String? _backup;
 
+  /// Files the open editor has still to add. A lock closes the editor, and the
+  /// one opened after the unlock goes on with them.
+  List<PickedDocument> filesToAdd = const [];
+
   void keepPhoto(String? path) => _photo = path;
 
   void keepBackup(String? path) => _backup = path;
 
   Future<void> resume() async {
     final entry = _ref.read(draftsProvider).takeInterrupted();
-    if (entry != null) await _resumeWriting(entry);
+    final interrupted = await _ref.read(documentsProvider).takeInterrupted();
+    final files = [...filesToAdd, ...interrupted];
+    filesToAdd = const [];
+    if (entry != null) await _resumeWriting(entry, files);
     final backup =
         _backup ?? await _ref.read(backupFilePickerProvider).takeInterrupted();
     _backup = null;
@@ -37,7 +45,7 @@ final class HandoffResumer {
     }
   }
 
-  Future<void> _resumeWriting(String key) async {
+  Future<void> _resumeWriting(String key, List<PickedDocument> files) async {
     final session = _ref.read(sessionProvider.notifier);
     final drafts = _ref.read(draftsProvider);
     final photo =
@@ -56,6 +64,7 @@ final class HandoffResumer {
     await _ref.read(entriesProvider.future);
     _open(
       key == Drafts.newEntryKey ? AppRoutes.newEntry : AppRoutes.editEntry(key),
+      extra: files,
     );
   }
 

@@ -3,6 +3,12 @@ import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
+/// Ids are UUIDs we mint ourselves; anything else is rejected so a crafted
+/// backup file can never escape the directories attachments are stored in.
+bool isAttachmentId(String id) => _attachmentId.hasMatch(id);
+
+final RegExp _attachmentId = RegExp(r'^[A-Za-z0-9-]{1,64}$');
+
 /// Abstraction over the encrypted photo attachment files so tests can
 /// inject an in-memory fake (no platform channels needed).
 ///
@@ -30,10 +36,6 @@ final class DocumentsAttachmentStore implements IAttachmentStore {
   static const String _dirName = 'attachments';
   static const String _extension = '.bin';
 
-  /// Ids are UUIDs we mint ourselves; reject anything else so a crafted
-  /// backup file can never escape the attachments directory.
-  static final RegExp _safeId = RegExp(r'^[A-Za-z0-9-]{1,64}$');
-
   Future<Directory> _dir() async {
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory('${docs.path}${Platform.pathSeparator}$_dirName');
@@ -42,7 +44,7 @@ final class DocumentsAttachmentStore implements IAttachmentStore {
   }
 
   Future<File> _file(String id) async {
-    if (!_safeId.hasMatch(id)) {
+    if (!isAttachmentId(id)) {
       throw ArgumentError.value(id, 'id', 'invalid attachment id');
     }
     final dir = await _dir();

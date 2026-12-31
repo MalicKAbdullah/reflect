@@ -1,0 +1,2 @@
+Change the date and time of any entry, so older notes can go where they belong.
+Attach any file to an entry. Files are encrypted and included in your backups.

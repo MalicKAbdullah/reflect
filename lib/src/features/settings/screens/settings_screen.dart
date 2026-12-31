@@ -334,8 +334,12 @@ class SettingsScreen extends ConsumerWidget {
     Navigator.of(context, rootNavigator: true).pop(); // Progress.
     await ref.read(fileSharerProvider).share(
           name: YearBookPdfService.suggestedFileName(year),
-          bytes: bytes,
+          type: 'application/pdf',
           subject: 'Reflect — $year in review',
+          prepare: (file) async {
+            await file.writeAsBytes(bytes, flush: true);
+            return true;
+          },
         );
   }
 

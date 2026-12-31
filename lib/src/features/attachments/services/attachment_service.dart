@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_crypto/core_crypto.dart';
 import 'package:reflect/src/core/interfaces/attachment_store.dart';
+import 'package:reflect/src/features/attachments/services/photo_cipher.dart';
 import 'package:reflect/src/features/attachments/services/photo_codec.dart';
 import 'package:reflect/src/features/attachments/services/photo_lru_cache.dart';
 import 'package:uuid/uuid.dart';
@@ -21,11 +21,11 @@ final class AttachmentService {
     required CipherService cipher,
     PhotoLruCache? cache,
   })  : _store = store,
-        _cipher = cipher,
+        _cipher = PhotoCipher(cipher),
         cache = cache ?? PhotoLruCache();
 
   final IAttachmentStore _store;
-  final CipherService _cipher;
+  final PhotoCipher _cipher;
   final PhotoLruCache cache;
 
   static const Uuid _uuid = Uuid();
@@ -68,18 +68,9 @@ final class AttachmentService {
 
     final raw = await _store.read(id);
     if (raw == null) return null;
-    try {
-      final b64 = await _cipher.decrypt(
-        payload: EncryptedPayload.fromBytes(raw),
-        keyBytes: key,
-      );
-      final bytes = Uint8List.fromList(base64Decode(b64));
-      cache.put(id, bytes);
-      return bytes;
-    } catch (_) {
-      // Wrong key or corrupted file — treat as unavailable.
-      return null;
-    }
+    final bytes = await _cipher.decrypt(raw, key);
+    if (bytes != null) cache.put(id, bytes);
+    return bytes;
   }
 
   Future<void> deletePhoto(String id) async {
@@ -93,34 +84,11 @@ final class AttachmentService {
     }
   }
 
-  /// Plaintext bytes for [ids], for inclusion in an encrypted backup.
-  /// Missing or undecryptable photos are skipped.
-  Future<Map<String, Uint8List>> exportPlaintext({
-    required Iterable<String> ids,
-    required Uint8List key,
-  }) async {
-    final result = <String, Uint8List>{};
-    for (final id in ids) {
-      final bytes = await loadPhoto(id: id, key: key);
-      if (bytes != null) result[id] = bytes;
-    }
-    return result;
-  }
-
-  /// Encrypts and stores photos restored from a backup, keeping their ids
-  /// (entries reference them). Invalid ids are skipped, never written.
-  Future<void> importPlaintext({
-    required Map<String, Uint8List> photos,
-    required Uint8List key,
-    required Uint8List salt,
-  }) async {
-    for (final entry in photos.entries) {
-      try {
-        await _writeEncrypted(entry.key, entry.value, key, salt);
-      } on ArgumentError {
-        // Unsafe id inside a crafted backup — skip it.
-      }
-    }
+  /// Stores a photo from a backup that is already encrypted under the session
+  /// key.
+  Future<void> restore(String id, File encrypted) async {
+    cache.evict(id);
+    await _store.write(id, await encrypted.readAsBytes());
   }
 
   /// Re-encrypts every stored photo from [oldKey] to [newKey] after the data
@@ -165,11 +133,6 @@ final class AttachmentService {
     Uint8List key,
     Uint8List salt,
   ) async {
-    final payload = await _cipher.encrypt(
-      plaintext: base64Encode(jpeg),
-      keyBytes: key,
-      salt: salt,
-    );
-    await _store.write(id, payload.toBytes());
+    await _store.write(id, await _cipher.encrypt(jpeg, key, salt));
   }
 }

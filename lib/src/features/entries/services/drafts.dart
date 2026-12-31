@@ -30,6 +30,8 @@ final class Drafts {
   Uint8List? _key;
   Uint8List? _salt;
 
+  bool get isLocked => _key == null;
+
   /// Whether memory is ahead of the file.
   bool _dirty = false;
 
@@ -41,6 +43,12 @@ final class Drafts {
 
   /// Photos no saved entry refers to yet.
   Set<String> get photoIds => {for (final d in _drafts.values) ...d.photoIds};
+
+  /// Attached files no saved entry refers to yet.
+  Set<String> get fileIds => {
+        for (final d in _drafts.values)
+          for (final file in d.files) file.id,
+      };
 
   /// Reads the drafts for a session that is opening with [key].
   Future<void> unlock({required Uint8List key, required Uint8List salt}) async {

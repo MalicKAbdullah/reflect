@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reflect/src/core/di.dart';
 import 'package:reflect/src/core/router/app_router.dart';
+import 'package:reflect/src/features/backup/widgets/import_preview_dialog.dart';
 
 /// Post-unlock scaffold: bottom navigation plus a FAB for new entries.
 class HomeShell extends ConsumerStatefulWidget {
@@ -34,6 +35,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(unreadableInBackupProvider, (_, count) {
+      if (count == 0) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${unreadableItems(count)}, so not backed up')),
+      );
+    });
     final shell = widget.shell;
     return Scaffold(
       body: shell,

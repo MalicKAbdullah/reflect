@@ -1,7 +1,8 @@
-import 'dart:typed_data';
+import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/features/attachments/models/entry_file.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/backup/services/backup_service.dart';
 import 'package:reflect/src/features/entries/models/journal_entry.dart';
@@ -27,20 +28,32 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
       return const [];
     }
     final session = ref.read(sessionProvider.notifier);
+    final files = ref.read(entryFilesProvider);
+    // Both before the journal is read: nothing can be attached until it is, and
+    // a lock empties the drafts.
+    final unsaved = ref.read(draftsProvider).fileIds;
+    final stored = await files.stored();
     final entries = List.of(
       await ref.read(journalRepositoryProvider).load(session.dataKey),
     );
     _sort(entries);
     ref.read(searchIndexProvider).buildFrom(entries);
+    // What the app was stopped with while it was adding a file.
+    unawaited(
+      files.delete(stored.difference({..._fileIds(entries), ...unsaved})),
+    );
     return entries;
   }
 
+  /// A new entry gets the current time unless the user chose [createdAt].
   Future<JournalEntry> addEntry({
     required String body,
     required int mood,
     String title = '',
     List<String> tags = const [],
     List<String> photoIds = const [],
+    List<EntryFile> files = const [],
+    DateTime? createdAt,
   }) async {
     final now = ref.read(clockProvider).now();
     final entry = JournalEntry(
@@ -50,10 +63,12 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
       mood: mood,
       tags: tags,
       photoIds: photoIds,
-      createdAt: now,
+      files: files,
+      createdAt: createdAt ?? now,
       updatedAt: now,
     );
     final entries = [entry, ...await future];
+    _sort(entries);
     await _persist(entries);
     ref.read(searchIndexProvider).addEntry(entry);
     state = AsyncData(entries);
@@ -70,8 +85,8 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
     state = AsyncData(entries);
   }
 
-  /// Deletes the entry, its unsaved changes and the encrypted photo files of
-  /// both.
+  /// Deletes the entry, its unsaved changes and the encrypted photos and
+  /// files of both.
   Future<void> deleteEntry(String id) async {
     final current = await future;
     JournalEntry? victim;
@@ -83,6 +98,9 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
     }
     final drafts = ref.read(draftsProvider);
     final photoIds = {...?victim?.photoIds, ...?drafts[id]?.photoIds};
+    final fileIds = {
+      for (final file in [...?victim?.files, ...?drafts[id]?.files]) file.id,
+    };
     final entries = current.where((e) => e.id != id).toList();
     await _persist(entries);
     ref.read(searchIndexProvider).removeEntry(id);
@@ -91,42 +109,40 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
     if (photoIds.isNotEmpty) {
       await ref.read(attachmentServiceProvider).deletePhotos(photoIds.toList());
     }
+    await ref.read(entryFilesProvider).delete(fileIds);
   }
 
-  /// Applies an imported backup: merge by id (newer updatedAt wins) or
-  /// replace the whole journal. Restores [attachments] (plaintext photo
-  /// bytes from the backup, re-encrypted under the session key), persists,
-  /// rebuilds the search index and sweeps attachment files no entry
-  /// references any more.
-  Future<void> importEntries(
-    List<JournalEntry> imported, {
-    required bool merge,
-    Map<String, Uint8List> attachments = const {},
-  }) async {
-    final session = ref.read(sessionProvider.notifier);
-    final service = ref.read(attachmentServiceProvider);
-    if (attachments.isNotEmpty) {
-      await service.importPlaintext(
-        photos: attachments,
-        key: session.dataKey,
-        salt: session.salt,
-      );
-    }
+  /// Applies an opened backup: merge by id (newer updatedAt wins) or replace
+  /// the whole journal. Its photos and files come first, so that no entry
+  /// refers to one that is not there yet.
+  Future<void> importBackup(OpenedBackup backup, {required bool merge}) async {
+    final photos = ref.read(attachmentServiceProvider);
+    final files = ref.read(entryFilesProvider);
+    // Read now: a lock empties the drafts.
+    final drafts = ref.read(draftsProvider);
+    final unsavedPhotos = drafts.photoIds;
+    final unsavedFiles = drafts.fileIds;
     final current = await future;
-    final List<JournalEntry> entries;
-    if (merge) {
-      entries = BackupService.merge(current, imported);
-    } else {
-      entries = List.of(imported);
-      _sort(entries);
+    final entries =
+        BackupService.merge(merge ? current : const [], backup.entries);
+    final photoIds = {for (final entry in entries) ...entry.photoIds};
+    final fileIds = _fileIds(entries);
+    for (final MapEntry(key: id, value: photo) in backup.photos.entries) {
+      if (photoIds.contains(id)) {
+        await photos.restore(id, photo);
+      }
+    }
+    for (final MapEntry(key: id, value: file) in backup.files.entries) {
+      if (fileIds.contains(id)) {
+        await files.restore(id, file);
+      }
     }
     await _persist(entries);
     ref.read(searchIndexProvider).buildFrom(entries);
     state = AsyncData(entries);
-    await service.sweepOrphans({
-      for (final entry in entries) ...entry.photoIds,
-      ...ref.read(draftsProvider).photoIds,
-    });
+    await photos.sweepOrphans({...photoIds, ...unsavedPhotos});
+    final stored = await files.stored();
+    await files.delete(stored.difference({...fileIds, ...unsavedFiles}));
   }
 
   /// Renames [from] to [to] on every entry carrying the tag (deduplicated).
@@ -173,6 +189,11 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
         .read(journalRepositoryProvider)
         .save(entries, session.dataKey, session.salt);
   }
+
+  static Set<String> _fileIds(List<JournalEntry> entries) => {
+        for (final entry in entries)
+          for (final file in entry.files) file.id,
+      };
 
   static void _sort(List<JournalEntry> entries) =>
       entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));

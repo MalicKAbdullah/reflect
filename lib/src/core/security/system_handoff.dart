@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 /// A moment when Reflect itself opens a system screen: the photo picker, the
-/// camera, a file or folder picker, or the share sheet. Android pauses the app
+/// camera, a file or folder picker, the share sheet, or another app that shows
+/// a file. Android pauses the app
 /// behind that screen, and an app that locked there would come back without
 /// the key or the screen the result was for.
 ///

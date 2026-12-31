@@ -141,7 +141,9 @@ final class SessionNotifier extends Notifier<AuthStatus> {
     ref.notifyListeners();
   }
 
-  /// Moves photos and the biometric key to the new data key, then adopts it.
+  /// Moves photos, unsaved writing and the biometric key to the new data key,
+  /// then adopts it. Attached files stay as they are: their keys are in the
+  /// journal, which has moved already.
   Future<void> _applyRekey(RekeySuccess result) async {
     await ref.read(attachmentServiceProvider).rekey(
           oldKey: result.previousKey,
@@ -175,6 +177,7 @@ final class SessionNotifier extends Notifier<AuthStatus> {
   Future<void> eraseAll() async {
     _wipe();
     await ref.read(attachmentServiceProvider).eraseAll();
+    await ref.read(entryFilesProvider).eraseAll();
     await ref.read(draftsProvider).erase();
     await ref.read(reminderSchedulerProvider).cancel();
     await _auth.eraseAll();

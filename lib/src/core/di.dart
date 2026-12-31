@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:core_backup/core_backup.dart';
 import 'package:core_crypto/core_crypto.dart';
@@ -16,14 +14,19 @@ import 'package:reflect/src/core/app_info.dart';
 import 'package:reflect/src/core/clock.dart';
 import 'package:reflect/src/core/interfaces/attachment_store.dart';
 import 'package:reflect/src/core/interfaces/biometric_auth.dart';
+import 'package:reflect/src/core/interfaces/documents.dart';
+import 'package:reflect/src/core/interfaces/file_cipher.dart';
 import 'package:reflect/src/core/interfaces/journal_file_store.dart';
 import 'package:reflect/src/core/interfaces/key_derivation.dart';
 import 'package:reflect/src/core/interfaces/reminder_scheduler.dart';
 import 'package:reflect/src/core/interfaces/system_pickers.dart';
 import 'package:reflect/src/core/security/file_sharer.dart';
+import 'package:reflect/src/core/security/foreground_work.dart';
 import 'package:reflect/src/core/security/handoff_backup_folder.dart';
 import 'package:reflect/src/core/security/handoff_cache.dart';
+import 'package:reflect/src/features/attachments/data/entry_file_store.dart';
 import 'package:reflect/src/features/attachments/services/attachment_service.dart';
+import 'package:reflect/src/features/attachments/services/entry_files.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/auth/services/biometric_unlock_service.dart';
 import 'package:reflect/src/features/auth/services/pin_auth_service.dart';
@@ -31,7 +34,6 @@ import 'package:reflect/src/features/backup/services/backup_service.dart';
 import 'package:reflect/src/features/entries/data/journal_repository.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
 import 'package:reflect/src/features/entries/services/drafts.dart';
-import 'package:share_plus/share_plus.dart';
 
 /// Composition root. Tests override the leaf providers (storage, file store,
 /// key derivation, clock) with in-memory fakes — no platform channels.
@@ -86,6 +88,8 @@ final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(
     keyDerivation: ref.watch(keyDerivationProvider),
     cipher: ref.watch(cipherServiceProvider),
+    photos: ref.watch(attachmentStoreProvider),
+    files: ref.watch(entryFilesProvider),
     appVersion: () => ref.read(appVersionProvider.future),
     clock: ref.watch(clockProvider),
   ),
@@ -99,14 +103,29 @@ final draftsProvider = Provider<Drafts>(
 );
 
 final handoffCacheProvider = Provider<HandoffCache>(
-  (_) => const HandoffCache(getTemporaryDirectory),
+  (_) => HandoffCache(getTemporaryDirectory),
 );
 
 final fileSharerProvider = Provider<FileSharer>(
   (ref) => FileSharer(
     cache: ref.watch(handoffCacheProvider),
-    sheet: (path, subject) =>
-        Share.shareXFiles([XFile(path)], subject: subject),
+    documents: ref.watch(documentsProvider),
+  ),
+);
+
+final documentsProvider = Provider<IDocuments>(
+  (_) =>
+      Platform.isAndroid ? const AndroidDocuments() : const PluginDocuments(),
+);
+
+final fileCipherProvider = Provider<IFileCipher>(
+  (_) =>
+      Platform.isAndroid ? const AndroidFileCipher() : const DartFileCipher(),
+);
+
+final foregroundWorkProvider = Provider<ForegroundWork>(
+  (_) => ForegroundWork(
+    keepScreenOn: Platform.isAndroid ? androidKeepScreenOn : (_) {},
   ),
 );
 
@@ -122,8 +141,16 @@ final backupFilePickerProvider = Provider<IBackupFilePicker>(
 /// Framework so a Google Drive folder can be picked; iOS uses app documents.
 final backupFolderProvider = Provider<IBackupFolder>(
   (ref) => Platform.isAndroid
-      ? HandoffBackupFolder(SafBackupFolder())
-      : const AppDocumentsBackupFolder(),
+      ? HandoffBackupFolder(
+          SafBackupFolder(),
+          cache: ref.watch(handoffCacheProvider),
+          copy: copyIntoSafFolder,
+        )
+      : HandoffBackupFolder(
+          const AppDocumentsBackupFolder(),
+          cache: ref.watch(handoffCacheProvider),
+          copy: copyIntoAppDocuments,
+        ),
 );
 
 /// Scheduled auto-backup engine (shared core_backup), namespaced to Reflect.
@@ -138,25 +165,32 @@ final autoBackupServiceProvider = Provider<AutoBackupService>(
   ),
 );
 
-/// Produces the encrypted `.rfbackup` bytes for the current journal (entries +
-/// photo attachments), reusing the existing [BackupService]. Requires an
-/// unlocked session for the data key.
+/// Writes the encrypted `.rfbackup` of the current journal for the
+/// [HandoffBackupFolder]. Requires an unlocked session for the data key.
 final reflectBackupProducerProvider = Provider<BackupProducer>((ref) {
   return (passphrase) async {
-    final entries = await ref.read(entriesProvider.future);
-    final attachments =
-        await ref.read(attachmentServiceProvider).exportPlaintext(
-      ids: {for (final e in entries) ...e.photoIds},
-      key: ref.read(sessionProvider.notifier).dataKey,
-    );
-    final json = await ref.read(backupServiceProvider).export(
-          entries: entries,
-          passphrase: passphrase!,
-          attachments: attachments,
-        );
-    return Uint8List.fromList(utf8.encode(json));
+    final cache = ref.read(handoffCacheProvider);
+    final folder = await cache.borrow();
+    try {
+      ref.read(unreadableInBackupProvider.notifier).state = 0;
+      final backup = File('${folder.path}${Platform.pathSeparator}backup');
+      final unreadable = await ref.read(backupServiceProvider).export(
+            entries: await ref.read(entriesProvider.future),
+            passphrase: passphrase!,
+            dataKey: ref.read(sessionProvider.notifier).dataKey,
+            to: backup,
+          );
+      ref.read(unreadableInBackupProvider.notifier).state = unreadable;
+      return HandoffBackupFolder.reference(backup);
+    } catch (_) {
+      await cache.giveBack(folder);
+      rethrow;
+    }
   };
 });
+
+/// How many photos and files the last automatic backup had to leave out.
+final unreadableInBackupProvider = StateProvider<int>((_) => 0);
 
 final attachmentStoreProvider = Provider<IAttachmentStore>(
   (_) => const DocumentsAttachmentStore(),
@@ -168,6 +202,25 @@ final attachmentServiceProvider = Provider<AttachmentService>(
   (ref) => AttachmentService(
     store: ref.watch(attachmentStoreProvider),
     cipher: ref.watch(cipherServiceProvider),
+  ),
+);
+
+final entryFileStoreProvider = Provider<EntryFileStore>(
+  (_) => EntryFileStore(() async {
+    final documents = await getApplicationDocumentsDirectory();
+    return Directory('${documents.path}${Platform.pathSeparator}files');
+  }),
+);
+
+/// Encrypted files of any type attached to entries.
+final entryFilesProvider = Provider<EntryFiles>(
+  (ref) => EntryFiles(
+    store: ref.watch(entryFileStoreProvider),
+    cipher: ref.watch(fileCipherProvider),
+    documents: ref.watch(documentsProvider),
+    cache: ref.watch(handoffCacheProvider),
+    sharer: ref.watch(fileSharerProvider),
+    work: ref.watch(foregroundWorkProvider),
   ),
 );
 
