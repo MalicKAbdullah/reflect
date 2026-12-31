@@ -13,6 +13,17 @@ abstract final class ReflectKeys {
   static const String onboardingSeen = 'reflect_onboarding_seen';
   static const String recoveryWrap = 'reflect_recovery_wrap';
   static const String recoveryOffered = 'reflect_recovery_offered';
+  static const String updateAutoCheck = 'reflect_update_autocheck';
+
+  /// Written by core_backup's AutoBackupService under the prefix `reflect`.
+  static const List<String> autoBackup = [
+    'reflect_backup_interval',
+    'reflect_backup_folder_uri',
+    'reflect_backup_folder_name',
+    'reflect_backup_passphrase',
+    'reflect_backup_last_at',
+    'reflect_backup_last_error',
+  ];
 
   static const List<String> all = [
     salt,
@@ -27,5 +38,7 @@ abstract final class ReflectKeys {
     onboardingSeen,
     recoveryWrap,
     recoveryOffered,
+    updateAutoCheck,
+    ...autoBackup,
   ];
 }

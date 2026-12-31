@@ -105,11 +105,6 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            if (!kStoreBuild) ...[
-              const SectionHeader(title: 'Updates'),
-              const UpdateSection(),
-              const SizedBox(height: AppSpacing.md),
-            ],
             const SectionHeader(title: 'Journal'),
             RowGroup(
               children: [
@@ -188,9 +183,18 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            const SectionHeader(title: 'About'),
+            const SectionHeader(
+              title: kStoreBuild ? 'About' : 'Updates and about',
+            ),
             RowGroup(
               children: [
+                SettingsTile(
+                  icon: Icons.new_releases_outlined,
+                  title: "What's new",
+                  subtitle: 'Changes in each version',
+                  onTap: () => openWhatsNew(context, AppInfo.whatsNewAsset),
+                ),
+                if (!kStoreBuild) const UpdateSection(),
                 SettingsTile(
                   icon: Icons.self_improvement_rounded,
                   title: 'Reflect',
@@ -244,7 +248,7 @@ class SettingsScreen extends ConsumerWidget {
       if (replace != true) return;
     }
     final key = await ref.read(sessionProvider.notifier).createRecoveryKey();
-    if (context.mounted) {
+    if (key != null && context.mounted) {
       await context.push(AppRoutes.recoveryKey, extra: key);
     }
   }
@@ -477,7 +481,8 @@ class UpdateSectionState extends ConsumerState<UpdateSection> {
   @override
   Widget build(BuildContext context) {
     final autoCheck = ref.watch(updateAutoCheckProvider).valueOrNull ?? true;
-    return RowGroup(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         SettingsTile(
           icon: Icons.system_update_alt,
@@ -495,6 +500,7 @@ class UpdateSectionState extends ConsumerState<UpdateSection> {
             },
           ),
         ),
+        const Divider(height: 1, indent: 68),
         SettingsTile(
           icon: Icons.refresh,
           title: 'Check now',

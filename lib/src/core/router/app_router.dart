@@ -45,7 +45,10 @@ abstract final class AppRoutes {
 
   static String editEntry(String id) => '/entry/$id/edit';
 
-  static String tagTimeline(String tag) => '/tag/${Uri.encodeComponent(tag)}';
+  // A query parameter: as a path segment, the tags "." and ".." would be
+  // resolved away.
+  static String tagTimeline(String tag) =>
+      Uri(path: '/tag', queryParameters: {'name': tag}).toString();
 }
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -149,10 +152,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: '/tag/:tag',
+        path: '/tag',
         parentNavigatorKey: _rootNavigatorKey,
         builder: (_, state) => TagTimelineScreen(
-          tag: Uri.decodeComponent(state.pathParameters['tag']!),
+          tag: state.uri.queryParameters['name']!,
         ),
       ),
       GoRoute(

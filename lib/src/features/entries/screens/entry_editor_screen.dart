@@ -75,6 +75,10 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   /// The name of the file being added.
   String? _adding;
   bool _draftSaved = false;
+
+  /// The editor stays up while the journal is written; a second save would add
+  /// the entry again and close the screen under this one.
+  bool _saving = false;
   bool _preview = false;
 
   String get _draftKey => widget.entryId ?? Drafts.newEntryKey;
@@ -100,7 +104,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   void _prefixLine(String prefix) {
     final value = _bodyController.value;
     final pos = value.selection.start < 0 ? 0 : value.selection.start;
-    final lineStart = value.text.lastIndexOf('\n', pos - 1) + 1;
+    final lineStart = pos == 0 ? 0 : value.text.lastIndexOf('\n', pos - 1) + 1;
     final newText = value.text.replaceRange(lineStart, lineStart, prefix);
     _bodyController.value = value.copyWith(
       text: newText,
@@ -155,6 +159,8 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     _debounceTimer?.cancel();
     // Closed by the user, not by a lock: what is not added yet is not wanted.
     if (!_drafts.isLocked) _resumer.filesToAdd = const [];
+    // Kept, its date or mood would turn up on the next new entry.
+    if (widget.isNew && !_draft.hasContent) _drafts.update(_draftKey, null);
     unawaited(_drafts.closed(_draftKey));
     _titleController.dispose();
     _bodyController.dispose();
@@ -184,6 +190,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final body = _bodyController.text.trim();
     if (body.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -191,25 +198,16 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
       );
       return;
     }
-    final notifier = ref.read(entriesProvider.notifier);
-    final title = _titleController.text.trim();
-    final entry =
-        widget.isNew ? null : ref.read(entryByIdProvider(widget.entryId!));
-    // Restoring a backup can replace the entry a draft was started on; what
-    // was written then becomes a new one.
-    if (entry == null) {
-      await notifier.addEntry(
-        title: title,
-        body: body,
-        mood: _mood,
-        tags: _tags,
-        photoIds: List.of(_photoIds),
-        files: _files,
-        createdAt: _date,
-      );
-    } else {
-      await notifier.updateEntry(
-        entry.copyWith(
+    _saving = true;
+    try {
+      final notifier = ref.read(entriesProvider.notifier);
+      final title = _titleController.text.trim();
+      final entry =
+          widget.isNew ? null : ref.read(entryByIdProvider(widget.entryId!));
+      // Restoring a backup can replace the entry a draft was started on; what
+      // was written then becomes a new one.
+      if (entry == null) {
+        await notifier.addEntry(
           title: title,
           body: body,
           mood: _mood,
@@ -217,23 +215,37 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
           photoIds: List.of(_photoIds),
           files: _files,
           createdAt: _date,
-        ),
-      );
-      // Photos and files removed from a saved entry are deleted only now, so
-      // backing out of the edit never loses them.
-      final dropped =
-          entry.photoIds.where((id) => !_photoIds.contains(id)).toList();
-      if (dropped.isNotEmpty) {
-        await ref.read(attachmentServiceProvider).deletePhotos(dropped);
+        );
+      } else {
+        await notifier.updateEntry(
+          entry.copyWith(
+            title: title,
+            body: body,
+            mood: _mood,
+            tags: _tags,
+            photoIds: List.of(_photoIds),
+            files: _files,
+            createdAt: _date,
+          ),
+        );
+        // Photos and files removed from a saved entry are deleted only now, so
+        // backing out of the edit never loses them.
+        final dropped =
+            entry.photoIds.where((id) => !_photoIds.contains(id)).toList();
+        if (dropped.isNotEmpty) {
+          await ref.read(attachmentServiceProvider).deletePhotos(dropped);
+        }
+        await _entryFiles.delete([
+          for (final file in entry.files)
+            if (!_files.contains(file)) file.id,
+        ]);
       }
-      await _entryFiles.delete([
-        for (final file in entry.files)
-          if (!_files.contains(file)) file.id,
-      ]);
+      _addedPhotoIds.clear();
+      _debounceTimer?.cancel();
+      await _drafts.discard(_draftKey);
+    } finally {
+      _saving = false;
     }
-    _addedPhotoIds.clear();
-    _debounceTimer?.cancel();
-    await _drafts.discard(_draftKey);
     if (mounted) context.pop();
   }
 

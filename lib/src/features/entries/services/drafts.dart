@@ -93,6 +93,19 @@ final class Drafts {
     return flush();
   }
 
+  /// Carries a tag rename or removal into unsaved writing, which would
+  /// otherwise undo it when saved. [transform] returns a draft's new tags, or
+  /// null to leave them.
+  Future<void> rewriteTags(
+    List<String>? Function(List<String> tags) transform,
+  ) {
+    for (final MapEntry(:key, :value) in _drafts.entries.toList()) {
+      final tags = transform(value.tags);
+      if (tags != null) update(key, value.withTags(tags));
+    }
+    return flush();
+  }
+
   void opened(String key) {
     _open = key;
     _dirty = true;

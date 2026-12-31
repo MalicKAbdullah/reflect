@@ -20,6 +20,16 @@ final entriesProvider =
 class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
   static const _uuid = Uuid();
 
+  /// Ends with the last change, failed or not. Each change writes the whole
+  /// journal, so one that did not wait for the one before would undo it.
+  Future<void> _lastChange = Future.value();
+
+  Future<T> _inTurn<T>(Future<T> Function() change) {
+    final changed = _lastChange.then((_) => change());
+    _lastChange = changed.then((_) {}, onError: (_) {});
+    return changed;
+  }
+
   @override
   Future<List<JournalEntry>> build() async {
     final status = ref.watch(sessionProvider);
@@ -54,96 +64,103 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
     List<String> photoIds = const [],
     List<EntryFile> files = const [],
     DateTime? createdAt,
-  }) async {
-    final now = ref.read(clockProvider).now();
-    final entry = JournalEntry(
-      id: _uuid.v4(),
-      title: title,
-      body: body,
-      mood: mood,
-      tags: tags,
-      photoIds: photoIds,
-      files: files,
-      createdAt: createdAt ?? now,
-      updatedAt: now,
-    );
-    final entries = [entry, ...await future];
-    _sort(entries);
-    await _persist(entries);
-    ref.read(searchIndexProvider).addEntry(entry);
-    state = AsyncData(entries);
-    return entry;
-  }
+  }) =>
+      _inTurn(() async {
+        final now = ref.read(clockProvider).now();
+        final entry = JournalEntry(
+          id: _uuid.v4(),
+          title: title,
+          body: body,
+          mood: mood,
+          tags: tags,
+          photoIds: photoIds,
+          files: files,
+          createdAt: createdAt ?? now,
+          updatedAt: now,
+        );
+        final entries = [entry, ...await future];
+        _sort(entries);
+        await _persist(entries);
+        ref.read(searchIndexProvider).addEntry(entry);
+        state = AsyncData(entries);
+        return entry;
+      });
 
-  Future<void> updateEntry(JournalEntry updated) async {
-    final stamped = updated.copyWith(updatedAt: ref.read(clockProvider).now());
-    final entries =
-        (await future).map((e) => e.id == stamped.id ? stamped : e).toList();
-    _sort(entries);
-    await _persist(entries);
-    ref.read(searchIndexProvider).updateEntry(stamped);
-    state = AsyncData(entries);
-  }
+  Future<void> updateEntry(JournalEntry updated) => _inTurn(() async {
+        final stamped =
+            updated.copyWith(updatedAt: ref.read(clockProvider).now());
+        final entries = (await future)
+            .map((e) => e.id == stamped.id ? stamped : e)
+            .toList();
+        _sort(entries);
+        await _persist(entries);
+        ref.read(searchIndexProvider).updateEntry(stamped);
+        state = AsyncData(entries);
+      });
 
   /// Deletes the entry, its unsaved changes and the encrypted photos and
   /// files of both.
-  Future<void> deleteEntry(String id) async {
-    final current = await future;
-    JournalEntry? victim;
-    for (final e in current) {
-      if (e.id == id) {
-        victim = e;
-        break;
-      }
-    }
-    final drafts = ref.read(draftsProvider);
-    final photoIds = {...?victim?.photoIds, ...?drafts[id]?.photoIds};
-    final fileIds = {
-      for (final file in [...?victim?.files, ...?drafts[id]?.files]) file.id,
-    };
-    final entries = current.where((e) => e.id != id).toList();
-    await _persist(entries);
-    ref.read(searchIndexProvider).removeEntry(id);
-    state = AsyncData(entries);
-    await drafts.discard(id);
-    if (photoIds.isNotEmpty) {
-      await ref.read(attachmentServiceProvider).deletePhotos(photoIds.toList());
-    }
-    await ref.read(entryFilesProvider).delete(fileIds);
-  }
+  Future<void> deleteEntry(String id) => _inTurn(() async {
+        final current = await future;
+        JournalEntry? victim;
+        for (final e in current) {
+          if (e.id == id) {
+            victim = e;
+            break;
+          }
+        }
+        final drafts = ref.read(draftsProvider);
+        final photoIds = {...?victim?.photoIds, ...?drafts[id]?.photoIds};
+        final fileIds = {
+          for (final file in [...?victim?.files, ...?drafts[id]?.files])
+            file.id,
+        };
+        final entries = current.where((e) => e.id != id).toList();
+        await _persist(entries);
+        ref.read(searchIndexProvider).removeEntry(id);
+        state = AsyncData(entries);
+        await drafts.discard(id);
+        if (photoIds.isNotEmpty) {
+          await ref
+              .read(attachmentServiceProvider)
+              .deletePhotos(photoIds.toList());
+        }
+        await ref.read(entryFilesProvider).delete(fileIds);
+      });
 
   /// Applies an opened backup: merge by id (newer updatedAt wins) or replace
   /// the whole journal. Its photos and files come first, so that no entry
   /// refers to one that is not there yet.
-  Future<void> importBackup(OpenedBackup backup, {required bool merge}) async {
-    final photos = ref.read(attachmentServiceProvider);
-    final files = ref.read(entryFilesProvider);
-    // Read now: a lock empties the drafts.
-    final drafts = ref.read(draftsProvider);
-    final unsavedPhotos = drafts.photoIds;
-    final unsavedFiles = drafts.fileIds;
-    final current = await future;
-    final entries =
-        BackupService.merge(merge ? current : const [], backup.entries);
-    final photoIds = {for (final entry in entries) ...entry.photoIds};
-    final fileIds = _fileIds(entries);
-    for (final MapEntry(key: id, value: photo) in backup.photos.entries) {
-      if (photoIds.contains(id)) {
-        await photos.restore(id, photo);
-      }
-    }
-    for (final MapEntry(key: id, value: file) in backup.files.entries) {
-      if (fileIds.contains(id)) {
-        await files.restore(id, file);
-      }
-    }
-    await _persist(entries);
-    ref.read(searchIndexProvider).buildFrom(entries);
-    state = AsyncData(entries);
-    await photos.sweepOrphans({...photoIds, ...unsavedPhotos});
-    final stored = await files.stored();
-    await files.delete(stored.difference({...fileIds, ...unsavedFiles}));
-  }
+  Future<void> importBackup(OpenedBackup backup, {required bool merge}) =>
+      _inTurn(() async {
+        final photos = ref.read(attachmentServiceProvider);
+        final files = ref.read(entryFilesProvider);
+        // Read now: a lock empties the drafts.
+        final drafts = ref.read(draftsProvider);
+        final unsavedPhotos = drafts.photoIds;
+        final unsavedFiles = drafts.fileIds;
+        final current = await future;
+        final entries =
+            BackupService.merge(merge ? current : const [], backup.entries);
+        final photoIds = {for (final entry in entries) ...entry.photoIds};
+        final fileIds = _fileIds(entries);
+        for (final MapEntry(key: id, value: photo) in backup.photos.entries) {
+          if (photoIds.contains(id)) {
+            await photos.restore(id, photo);
+          }
+        }
+        for (final MapEntry(key: id, value: file) in backup.files.entries) {
+          if (fileIds.contains(id)) {
+            await files.restore(id, file);
+          }
+        }
+        await _persist(entries);
+        ref.read(searchIndexProvider).buildFrom(entries);
+        state = AsyncData(entries);
+        await photos.sweepOrphans({...photoIds, ...unsavedPhotos});
+        final stored = await files.stored();
+        await files.delete(stored.difference({...fileIds, ...unsavedFiles}));
+      });
 
   /// Renames [from] to [to] on every entry carrying the tag (deduplicated).
   Future<int> renameTag(String from, String to) =>
@@ -167,21 +184,25 @@ class EntriesNotifier extends AsyncNotifier<List<JournalEntry>> {
   /// returns the new tag list, or null when the entry is untouched.
   Future<int> _rewriteTags(
     List<String>? Function(List<String> tags) transform,
-  ) async {
-    final now = ref.read(clockProvider).now();
-    var changed = 0;
-    final entries = (await future).map((entry) {
-      final next = transform(entry.tags);
-      if (next == null) return entry;
-      changed++;
-      return entry.copyWith(tags: next, updatedAt: now);
-    }).toList();
-    if (changed == 0) return 0;
-    await _persist(entries);
-    ref.read(searchIndexProvider).buildFrom(entries);
-    state = AsyncData(entries);
-    return changed;
-  }
+  ) =>
+      _inTurn(() async {
+        final now = ref.read(clockProvider).now();
+        final drafts = ref.read(draftsProvider).rewriteTags(transform);
+        var changed = 0;
+        final entries = (await future).map((entry) {
+          final next = transform(entry.tags);
+          if (next == null) return entry;
+          changed++;
+          return entry.copyWith(tags: next, updatedAt: now);
+        }).toList();
+        if (changed > 0) {
+          await _persist(entries);
+          ref.read(searchIndexProvider).buildFrom(entries);
+          state = AsyncData(entries);
+        }
+        await drafts;
+        return changed;
+      });
 
   Future<void> _persist(List<JournalEntry> entries) {
     final session = ref.read(sessionProvider.notifier);

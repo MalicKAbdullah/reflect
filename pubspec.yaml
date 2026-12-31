@@ -1,6 +1,6 @@
 name: reflect
 description: Reflect — an encrypted, offline-first journal with full-text search and mood analytics.
-version: 1.16.0+19
+version: 1.17.0+20
 publish_to: none
 
 environment:
@@ -61,42 +61,42 @@ dependencies:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_crypto
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_storage:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_storage
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_theme:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_theme
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_ui:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_ui
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_backup:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_backup
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_lock:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_lock
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_update:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_update
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
   core_star:
     git:
       url: https://github.com/MalicKAbdullah/secure-suite-core.git
       path: core_star
-      ref: 998ba08d7bc16c51fa8a2b4d988aaa4fe46b6b31
+      ref: 2313377d3565c42fc9826b40da318ea0353a0ef9
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -134,6 +134,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/whats_new.md
     # Monochrome emoji font, used only as a PDF font fallback and loaded as
     # raw bytes (rootBundle) — never registered as a UI font family.
     - assets/fonts/NotoEmoji-Regular.ttf

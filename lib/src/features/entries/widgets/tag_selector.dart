@@ -1,6 +1,7 @@
 import 'package:core_theme/core_theme.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:reflect/src/core/widgets/text_dialog.dart';
 import 'package:reflect/src/features/entries/models/mood.dart';
 
 /// Preset mood tags plus the ability to add custom ones.
@@ -26,31 +27,31 @@ class _TagSelectorState extends State<TagSelector> {
   }
 
   Future<void> _addCustom() async {
-    final controller = TextEditingController();
     final tag = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Custom tag'),
-        content: AppTextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          hint: 'e.g. inspired',
-          onSubmitted: (value) => Navigator.of(context).pop(value),
+      builder: (_) => TextDialog(
+        builder: (context, controller) => AlertDialog(
+          title: const Text('Custom tag'),
+          content: AppTextField(
+            controller: controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            hint: 'e.g. inspired',
+            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: const Text('Add'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Add'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
     final cleaned = tag?.trim().toLowerCase();
     if (cleaned != null &&
         cleaned.isNotEmpty &&

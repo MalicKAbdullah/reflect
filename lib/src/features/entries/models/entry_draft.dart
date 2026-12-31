@@ -42,12 +42,30 @@ final class EntryDraft {
   /// keeps its own, and a new one gets the time it is saved.
   final DateTime? date;
 
+  /// Whether there is anything to lose. A mood, tags or a date chosen for an
+  /// entry never written are not.
+  bool get hasContent =>
+      title.trim().isNotEmpty ||
+      body.trim().isNotEmpty ||
+      photoIds.isNotEmpty ||
+      files.isNotEmpty;
+
   EntryDraft withPhoto(String id) => EntryDraft(
         title: title,
         body: body,
         mood: mood,
         tags: tags,
         photoIds: [...photoIds, id],
+        files: files,
+        date: date,
+      );
+
+  EntryDraft withTags(List<String> tags) => EntryDraft(
+        title: title,
+        body: body,
+        mood: mood,
+        tags: tags,
+        photoIds: photoIds,
         files: files,
         date: date,
       );

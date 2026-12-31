@@ -24,6 +24,7 @@ import 'package:reflect/src/core/security/file_sharer.dart';
 import 'package:reflect/src/core/security/foreground_work.dart';
 import 'package:reflect/src/core/security/handoff_backup_folder.dart';
 import 'package:reflect/src/core/security/handoff_cache.dart';
+import 'package:reflect/src/core/storage_keys.dart';
 import 'package:reflect/src/features/attachments/data/entry_file_store.dart';
 import 'package:reflect/src/features/attachments/services/attachment_service.dart';
 import 'package:reflect/src/features/attachments/services/entry_files.dart';
@@ -242,7 +243,7 @@ final appearanceProvider = Provider<AppearanceController>(
 // -- In-app update (core_update) ------------------------------------------
 
 /// Secure-storage key for the auto-check preference.
-const String updateAutoCheckKey = 'reflect_update_autocheck';
+const String updateAutoCheckKey = ReflectKeys.updateAutoCheck;
 
 final updateServiceProvider = Provider<IUpdateService>(
   (_) => GithubUpdateService(owner: AppInfo.owner, repo: AppInfo.repo),

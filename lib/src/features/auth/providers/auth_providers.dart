@@ -4,7 +4,11 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:reflect/src/core/di.dart';
 import 'package:reflect/src/core/storage_keys.dart';
+import 'package:reflect/src/features/auth/providers/biometric_providers.dart';
 import 'package:reflect/src/features/auth/services/pin_auth_service.dart';
+import 'package:reflect/src/features/goals/providers/goal_providers.dart';
+import 'package:reflect/src/features/reminders/providers/reminder_providers.dart';
+import 'package:reflect/src/features/settings/providers/settings_providers.dart';
 
 enum AuthStatus { unknown, needsOnboarding, needsSetup, locked, unlocked }
 
@@ -19,6 +23,9 @@ final class SessionNotifier extends Notifier<AuthStatus> {
   Uint8List? _salt;
   bool _unlockedWithBiometrics = false;
   bool _recoveryOfferDue = false;
+
+  /// Counts locks, so that slow work can tell that one happened under it.
+  int _locks = 0;
 
   /// Whether this session was opened with a fingerprint, which then stands
   /// in for the current password when changing it (re-prompted).
@@ -105,15 +112,23 @@ final class SessionNotifier extends Notifier<AuthStatus> {
               reason: 'Confirm it’s you to change your password')) {
         return (const UnlockWrongPin(failedAttempts: 0), null);
       }
-      result =
-          await _auth.changePinWithKey(currentKey: dataKey, newPin: newPin);
+      // A copy, here and wherever the key outlives this call's first await:
+      // a lock zeroes the session's own.
+      result = await _auth.changePinWithKey(
+        currentKey: Uint8List.fromList(dataKey),
+        newPin: newPin,
+      );
     } else {
       result = await _auth.changePin(oldPin: oldPin, newPin: newPin);
     }
     if (result is! RekeySuccess) return (result, null);
-    await _applyRekey(result);
-    final recoveryKey =
-        hadRecovery ? await _auth.createRecoveryKey(result.key) : null;
+    final stayedOpen = await _applyRekey(result);
+    String? recoveryKey;
+    if (hadRecovery && stayedOpen) {
+      recoveryKey = await createRecoveryKey();
+      // Adopting the new key found none yet, and found an offer due.
+      _recoveryOfferDue = false;
+    }
     return (result as UnlockResult, recoveryKey);
   }
 
@@ -130,8 +145,17 @@ final class SessionNotifier extends Notifier<AuthStatus> {
     return result;
   }
 
-  /// Creates (or replaces) the recovery key for this session's data key.
-  Future<String> createRecoveryKey() => _auth.createRecoveryKey(dataKey);
+  /// Creates (or replaces) the recovery key for this session's data key. Null
+  /// when the session locked meanwhile: no screen is left to show the key, so
+  /// it is dropped and the next unlock offers one again.
+  Future<String?> createRecoveryKey() async {
+    final locks = _locks;
+    final recoveryKey =
+        await _auth.createRecoveryKey(Uint8List.fromList(dataKey));
+    if (locks == _locks) return recoveryKey;
+    await _auth.dropRecoveryKey();
+    return null;
+  }
 
   /// Ends the one-time recovery-key offer.
   Future<void> finishRecoveryOffer() async {
@@ -141,33 +165,42 @@ final class SessionNotifier extends Notifier<AuthStatus> {
     ref.notifyListeners();
   }
 
-  /// Moves photos, unsaved writing and the biometric key to the new data key,
+  /// Moves the biometric key, photos and unsaved writing to the new data key,
   /// then adopts it. Attached files stay as they are: their keys are in the
-  /// journal, which has moved already.
-  Future<void> _applyRekey(RekeySuccess result) async {
-    await ref.read(attachmentServiceProvider).rekey(
-          oldKey: result.previousKey,
-          newKey: result.key,
-          newSalt: result.salt,
-        );
-    await ref.read(draftsProvider).rekey(
-          oldKey: result.previousKey,
-          newKey: result.key,
-          newSalt: result.salt,
-        );
+  /// journal, which has moved already. False when the session was locked
+  /// while this ran, which it then stays.
+  Future<bool> _applyRekey(RekeySuccess result) async {
+    final wasOpen = state == AuthStatus.unlocked;
+    final locks = _locks;
     // Keep biometric unlock working with the freshly derived key.
     await ref.read(biometricUnlockServiceProvider).refreshKey(result.key);
-    final previous = result.previousKey;
-    final sessionKey = _key;
-    await _adopt(result, biometric: _unlockedWithBiometrics);
-    if (!identical(previous, sessionKey)) {
-      previous.fillRange(0, previous.length, 0);
+    // The idle lock waits: an entry saved before the new key is adopted would
+    // be written under the old one.
+    await ref.read(foregroundWorkProvider).run(() async {
+      await ref.read(attachmentServiceProvider).rekey(
+            oldKey: result.previousKey,
+            newKey: result.key,
+            newSalt: result.salt,
+          );
+      await ref.read(draftsProvider).rekey(
+            oldKey: result.previousKey,
+            newKey: result.key,
+            newSalt: result.salt,
+          );
+    });
+    result.previousKey.fillRange(0, result.previousKey.length, 0);
+    if (wasOpen && locks != _locks) {
+      result.key.fillRange(0, result.key.length, 0);
+      return false;
     }
+    await _adopt(result, biometric: _unlockedWithBiometrics);
+    return true;
   }
 
   /// Keeps unsaved writing encrypted, zeroes the in-memory key, drops
   /// decrypted photo bytes, and returns to the locked state.
   void lock() {
+    _locks++;
     unawaited(ref.read(draftsProvider).lock());
     _wipe();
     ref.read(attachmentServiceProvider).clearCache();
@@ -181,6 +214,13 @@ final class SessionNotifier extends Notifier<AuthStatus> {
     await ref.read(draftsProvider).erase();
     await ref.read(reminderSchedulerProvider).cancel();
     await _auth.eraseAll();
+    // They still hold what was just erased.
+    ref
+      ..invalidate(autoLockProvider)
+      ..invalidate(biometricEnabledProvider)
+      ..invalidate(writingGoalProvider)
+      ..invalidate(dailyReminderProvider)
+      ..invalidate(updateAutoCheckProvider);
     state = AuthStatus.needsSetup;
   }
 

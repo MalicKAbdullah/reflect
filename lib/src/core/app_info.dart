@@ -9,6 +9,9 @@ abstract final class AppInfo {
   static const String owner = 'MalicKAbdullah';
   static const String repo = 'reflect';
 
+  /// The history of what changed, shipped in the app.
+  static const String whatsNewAsset = 'assets/whats_new.md';
+
   /// One settings-row line, so it must stay short enough not to truncate.
   static const String privacyBlurb = 'Encrypted, and stays on this device';
 }
