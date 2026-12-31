@@ -41,11 +41,15 @@ final class InMemoryFileStore implements IJournalFileStore {
   Uint8List? bytes;
   int writeCount = 0;
 
+  /// A write waits for this, as one to a slow disk would.
+  Future<void>? hold;
+
   @override
   Future<Uint8List?> read() async => bytes;
 
   @override
   Future<void> write(Uint8List data) async {
+    await hold;
     bytes = Uint8List.fromList(data);
     writeCount++;
   }
@@ -96,9 +100,13 @@ final class FakeAttachmentStore implements IAttachmentStore {
   final Map<String, Uint8List> files = {};
   int readCount = 0;
 
+  /// Runs before a read answers, to act while a long job is under way.
+  Future<void> Function(String id)? onRead;
+
   @override
   Future<Uint8List?> read(String id) async {
     readCount++;
+    await onRead?.call(id);
     final bytes = files[id];
     return bytes == null ? null : Uint8List.fromList(bytes);
   }

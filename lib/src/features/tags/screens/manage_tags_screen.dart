@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:reflect/src/core/router/app_router.dart';
+import 'package:reflect/src/core/widgets/text_dialog.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
 import 'package:reflect/src/features/tags/providers/tag_providers.dart';
 
@@ -63,31 +64,32 @@ class ManageTagsScreen extends ConsumerWidget {
     WidgetRef ref,
     String tag,
   ) async {
-    final controller = TextEditingController(text: tag);
     final next = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Rename "$tag"'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(hintText: 'New name'),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
+      builder: (_) => TextDialog(
+        text: tag,
+        builder: (context, controller) => AlertDialog(
+          title: Text('Rename "$tag"'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(hintText: 'New name'),
+            onSubmitted: (value) => Navigator.of(context).pop(value),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(controller.text),
+              child: const Text('Rename'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: const Text('Rename'),
-          ),
-        ],
       ),
     );
-    controller.dispose();
     final cleaned = next?.trim().toLowerCase();
     if (cleaned == null || cleaned.isEmpty || cleaned == tag) return;
     final changed =

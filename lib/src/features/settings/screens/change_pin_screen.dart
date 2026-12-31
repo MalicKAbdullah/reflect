@@ -90,54 +90,59 @@ class _ChangePinScreenState extends ConsumerState<ChangePinScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Change password')),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.gutter),
-        children: [
-          if (_withFingerprint)
-            Text(
-              "You'll confirm with your fingerprint when you save.",
-              style: AppTextStyles.bodySmall.copyWith(
-                color: SuiteColors.of(context).textSecondary,
-              ),
-            )
-          else
-            AppTextField(
-              label: 'Current password',
-              controller: _currentController,
-              obscureText: true,
-              autofocus: true,
-            ),
-          const SizedBox(height: AppSpacing.smd),
-          AppTextField(
-            label: 'New password (6+ characters)',
-            controller: _newController,
-            obscureText: true,
-          ),
-          const SizedBox(height: AppSpacing.smd),
-          AppTextField(
-            label: 'Confirm new password',
-            controller: _confirmController,
-            obscureText: true,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Text(
-                _error!,
+    // Left now, the screen could not show the new recovery key, and an entry
+    // saved before the new key is adopted would be written under the old one.
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Change password')),
+        body: ListView(
+          padding: const EdgeInsets.all(AppSpacing.gutter),
+          children: [
+            if (_withFingerprint)
+              Text(
+                "You'll confirm with your fingerprint when you save.",
                 style: AppTextStyles.bodySmall.copyWith(
-                  color: SuiteColors.of(context).negative,
+                  color: SuiteColors.of(context).textSecondary,
+                ),
+              )
+            else
+              AppTextField(
+                label: 'Current password',
+                controller: _currentController,
+                obscureText: true,
+                autofocus: true,
+              ),
+            const SizedBox(height: AppSpacing.smd),
+            AppTextField(
+              label: 'New password (6+ characters)',
+              controller: _newController,
+              obscureText: true,
+            ),
+            const SizedBox(height: AppSpacing.smd),
+            AppTextField(
+              label: 'Confirm new password',
+              controller: _confirmController,
+              obscureText: true,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Text(
+                  _error!,
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: SuiteColors.of(context).negative,
+                  ),
                 ),
               ),
+            VaultButton(
+              label: 'Change password',
+              isLoading: _busy,
+              onPressed: _submit,
             ),
-          VaultButton(
-            label: 'Change password',
-            isLoading: _busy,
-            onPressed: _submit,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -60,7 +60,7 @@ final class UnlockCoolingDown extends UnlockResult {
 /// unwrapping the data key and re-keying under the new PIN. Changing the PIN
 /// changes the data key, which the recovery key cannot follow without being
 /// typed again, so a PIN change drops the wrap and the caller issues a new
-/// recovery key.
+/// recovery key. Until it does, one is offered at the next unlock.
 final class PinAuthService {
   PinAuthService({
     required ISecureStorage storage,
@@ -200,7 +200,7 @@ final class PinAuthService {
       throw StateError('The session key does not match the verifier');
     }
     final result = await _rekey(currentKey, newPin);
-    await _storage.delete(key: ReflectKeys.recoveryWrap);
+    if (await hasRecoveryKey()) await dropRecoveryKey();
     return result;
   }
 
@@ -212,6 +212,12 @@ final class PinAuthService {
   Future<bool> recoveryOfferDue() async =>
       !await hasRecoveryKey() &&
       await _storage.read(key: ReflectKeys.recoveryOffered) == null;
+
+  /// Removes the recovery key, so that one is offered again.
+  Future<void> dropRecoveryKey() async {
+    await _storage.delete(key: ReflectKeys.recoveryWrap);
+    await _storage.delete(key: ReflectKeys.recoveryOffered);
+  }
 
   /// Records that the one-time recovery-key offer was shown.
   Future<void> markRecoveryOffered() =>

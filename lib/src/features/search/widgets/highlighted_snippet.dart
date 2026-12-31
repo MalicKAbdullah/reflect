@@ -92,7 +92,9 @@ class HighlightedSnippet extends StatelessWidget {
     final first = ranges.first.$1;
     if (first <= _contextChars) return 0;
     // Cut on a space so the snippet starts at a word boundary.
-    final from = first - _contextChars;
+    var from = first - _contextChars;
+    // Half of a surrogate pair is not text that can be drawn.
+    if (text.codeUnitAt(from) & 0xFC00 == 0xDC00) from--;
     final space = text.indexOf(' ', from);
     return space == -1 || space >= first ? from : space + 1;
   }

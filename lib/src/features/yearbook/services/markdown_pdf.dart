@@ -50,8 +50,8 @@ final class MarkdownPdfTheme {
 /// Every widget returned is either short (headings, list items, rules) or a
 /// [pw.RichText] with `overflow: TextOverflow.span` — so a long paragraph
 /// paginates across pages instead of overflowing. Nothing is wrapped in a
-/// single non-breakable container, which is what previously made tall
-/// entries collide with the footer and the next entry.
+/// single non-breakable container, which would make a tall entry collide
+/// with the footer and the next entry.
 ///
 /// It never throws on odd input — parse failures degrade to a plain
 /// paragraph.
