@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reflect/src/core/di.dart';
 import 'package:reflect/src/core/storage_keys.dart';
+import 'package:reflect/src/features/attachments/models/entry_file.dart';
 import 'package:reflect/src/features/auth/screens/recovery_screens.dart';
 import 'package:reflect/src/features/auth/screens/setup_pin_screen.dart';
 import 'package:reflect/src/features/auth/screens/unlock_screen.dart';
@@ -165,6 +166,17 @@ Future<FakeSecureStorage> _vault({
   return storage;
 }
 
+/// The editor reads the entry it edits when it opens.
+class _AfterLoading extends ConsumerWidget {
+  const _AfterLoading({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(entriesProvider).hasValue ? child : const SizedBox();
+}
+
 Future<void> _shot(
   WidgetTester tester,
   String name,
@@ -309,6 +321,53 @@ void main() {
     testWidgets('editor $m', (t) async {
       await _shot(t, '13-editor-$m', mode, const EntryEditorScreen(),
           act: () => unfocus(t));
+    });
+    testWidgets('files $m', (t) async {
+      final now = DateTime.now();
+      final entry = JournalEntry(
+        id: 'letters',
+        title: 'Letters from grandmother',
+        body: 'Found the box in the attic and scanned everything in it.',
+        mood: 5,
+        tags: const ['family'],
+        createdAt: DateTime(2009, 5, 17, 16, 40),
+        updatedAt: now,
+        files: const [
+          EntryFile(
+            id: 'a',
+            name: 'Letters 1962 to 1971.pdf',
+            type: 'application/pdf',
+            size: 18400000,
+            key: '',
+          ),
+          EntryFile(
+            id: 'b',
+            name: 'Her voice, New Year.m4a',
+            type: 'audio/mp4',
+            size: 742000,
+            key: '',
+          ),
+        ],
+      );
+      final overrides = [
+        entriesProvider.overrideWith(() => _Entries([entry])),
+      ];
+      await _shot(
+        t,
+        '17-entry-files-$m',
+        mode,
+        EntryViewScreen(entryId: entry.id),
+        overrides: overrides,
+      );
+      await _shot(
+        t,
+        '18-editor-files-$m',
+        mode,
+        _AfterLoading(child: EntryEditorScreen(entryId: entry.id)),
+        overrides: overrides,
+        size: const Size(390, 1240),
+        act: () => unfocus(t),
+      );
     });
     testWidgets('stats $m', (t) async {
       await _shot(t, '14-stats-$m', mode, const StatsScreen());

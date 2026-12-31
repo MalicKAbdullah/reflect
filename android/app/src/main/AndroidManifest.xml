@@ -51,6 +51,17 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Opened and shared files. Another app reads only the one it is
+             given, for as long as its screen is open. -->
+        <provider
+            android:name=".HandoffProvider"
+            android:authorities="${applicationId}.handoff"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/handoff_paths" />
+        </provider>
         <!-- flutter_local_notifications receivers: deliver the scheduled
              daily reminder and restore it after device reboot. -->
         <receiver

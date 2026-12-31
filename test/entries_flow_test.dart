@@ -5,9 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reflect/src/core/di.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
+import 'package:reflect/src/features/backup/services/backup_service.dart';
 import 'package:reflect/src/features/entries/models/entry_draft.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
 import 'package:reflect/src/features/entries/services/drafts.dart';
+import 'package:reflect/src/features/stats/services/journal_stats.dart';
+import 'package:reflect/src/features/timeline/services/on_this_day.dart';
 import 'package:reflect/src/features/search/providers/search_providers.dart';
 
 import 'fakes/fakes.dart';
@@ -31,6 +34,7 @@ void main() {
         secureStorageProvider.overrideWithValue(storage),
         fileStoreProvider.overrideWithValue(fileStore),
         attachmentStoreProvider.overrideWithValue(FakeAttachmentStore()),
+        entryFileStoreProvider.overrideWithValue(emptyEntryFileStore),
         draftsProvider.overrideWithValue(
           Drafts(fileStore: draftFile, cipher: const CipherService()),
         ),
@@ -108,7 +112,7 @@ void main() {
         );
     await container
         .read(entriesProvider.notifier)
-        .importEntries([], merge: false);
+        .importBackup(const OpenedBackup(entries: []), merge: false);
     expect(await photos.list(), ['mine']);
   });
 
@@ -127,6 +131,40 @@ void main() {
     await entries.deleteEntry(entry.id);
     expect(drafts[entry.id], isNull);
     expect(await photos.list(), isEmpty);
+  });
+
+  test('an entry takes the place of its chosen date', () async {
+    await container.read(sessionProvider.notifier).setup('123456');
+    final entries = container.read(entriesProvider.notifier);
+    Future<List<String>> order() async =>
+        [for (final e in await entries.future) e.body];
+
+    final today = await entries.addEntry(body: 'today', mood: 3);
+    expect(today.createdAt, clock.current);
+    final past = DateTime(2019, 7, 3, 8);
+    final old = await entries.addEntry(body: 'old', mood: 3, createdAt: past);
+    expect(old.createdAt, past);
+    expect(old.updatedAt, clock.current);
+    expect(await order(), ['today', 'old']);
+    expect(
+      OnThisDay.select(await entries.future, clock.current).single.label,
+      '7 years ago',
+    );
+
+    // Moving the other one further back, later.
+    clock.advance(const Duration(minutes: 1));
+    await entries.updateEntry(today.copyWith(createdAt: DateTime(2001, 1, 1)));
+    expect(await order(), ['old', 'today']);
+    expect((await entries.future).last.updatedAt, clock.current);
+    expect(
+      JournalStats.compute(await entries.future, now: clock.current)
+          .currentStreak,
+      0,
+    );
+
+    final session = container.read(sessionProvider.notifier)..lock();
+    await session.unlock('123456');
+    expect(await order(), ['old', 'today']);
   });
 
   test('erase-all wipes data and returns to setup', () async {

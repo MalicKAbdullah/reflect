@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_star/core_star.dart';
@@ -5,9 +6,11 @@ import 'package:core_storage/core_storage.dart';
 import 'package:reflect/src/core/clock.dart';
 import 'package:reflect/src/core/interfaces/attachment_store.dart';
 import 'package:reflect/src/core/interfaces/biometric_auth.dart';
+import 'package:reflect/src/core/interfaces/documents.dart';
 import 'package:reflect/src/core/interfaces/journal_file_store.dart';
 import 'package:reflect/src/core/interfaces/key_derivation.dart';
 import 'package:reflect/src/core/interfaces/reminder_scheduler.dart';
+import 'package:reflect/src/features/attachments/data/entry_file_store.dart';
 
 /// In-memory ISecureStorage — no platform channels.
 final class FakeSecureStorage implements ISecureStorage {
@@ -194,3 +197,55 @@ StarPrompt fakeStarPrompt({
       installTime: () async => installedAt,
       launch: launch,
     );
+
+/// For tests that attach nothing.
+final emptyEntryFileStore = EntryFileStore(
+  () async => Directory('${Directory.systemTemp.path}/reflect_no_files'),
+);
+
+/// The system screens for files, answered by the test.
+class FakeDocuments implements IDocuments {
+  List<PickedDocument> picked = const [];
+  List<PickedDocument> interrupted = const [];
+
+  /// Where the user saves; null to cancel.
+  Uri? target;
+  final List<Uri> discarded = [];
+
+  /// Runs while another app has the file.
+  Future<void> Function(File file, String name, String type) onHandedOver =
+      (_, __, ___) async {};
+
+  @override
+  Future<List<PickedDocument>> pick() async => picked;
+
+  @override
+  Future<List<PickedDocument>> takeInterrupted() async {
+    final files = interrupted;
+    interrupted = const [];
+    return files;
+  }
+
+  @override
+  Future<void> open(File file, {required String name, required String type}) =>
+      onHandedOver(file, name, type);
+
+  @override
+  Future<void> share(
+    File file, {
+    required String name,
+    required String type,
+    required String subject,
+  }) =>
+      onHandedOver(file, name, type);
+
+  @override
+  bool get canCreate => true;
+
+  @override
+  Future<Uri?> create({required String name, required String type}) async =>
+      target;
+
+  @override
+  Future<void> discard(Uri created) async => discarded.add(created);
+}

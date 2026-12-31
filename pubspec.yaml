@@ -1,6 +1,6 @@
 name: reflect
 description: Reflect — an encrypted, offline-first journal with full-text search and mood analytics.
-version: 1.15.0+18
+version: 1.16.0+19
 publish_to: none
 
 environment:
@@ -50,6 +50,11 @@ dependencies:
   # renderers, so both agree; url_launcher opens tappable links.
   markdown: ^7.2.1
   url_launcher: ^6.3.0
+
+  # The cipher core_crypto is built on, for files too large to encrypt in one
+  # piece; saf_stream copies a finished backup into core_backup's folder.
+  cryptography: ^2.7.0
+  saf_stream: ^0.10.0
 
   # Core packages
   core_crypto:

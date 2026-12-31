@@ -180,6 +180,7 @@ void main() {
           secureStorageProvider.overrideWithValue(FakeSecureStorage()),
           fileStoreProvider.overrideWithValue(InMemoryFileStore()),
           attachmentStoreProvider.overrideWithValue(store),
+          entryFileStoreProvider.overrideWithValue(emptyEntryFileStore),
           draftsProvider.overrideWithValue(
             Drafts(
                 fileStore: InMemoryFileStore(), cipher: const CipherService()),

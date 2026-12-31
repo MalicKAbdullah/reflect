@@ -1,9 +1,17 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:core_crypto/core_crypto.dart';
 import 'package:reflect/src/core/clock.dart';
+import 'package:reflect/src/core/interfaces/attachment_store.dart';
 import 'package:reflect/src/core/interfaces/key_derivation.dart';
+import 'package:reflect/src/core/security/sealed_stream.dart';
+import 'package:reflect/src/features/attachments/models/entry_file.dart';
+import 'package:reflect/src/features/attachments/services/entry_files.dart';
+import 'package:reflect/src/features/attachments/services/photo_cipher.dart';
+import 'package:reflect/src/features/backup/services/backup_file.dart';
 import 'package:reflect/src/features/entries/models/journal_entry.dart';
 
 /// Why a backup could not be read.
@@ -18,145 +26,340 @@ final class BackupException implements Exception {
   String toString() => 'BackupException($error)';
 }
 
-/// A decoded backup: entries plus the plaintext bytes of their photo
-/// attachments (empty for v1 backups, which predate photos).
-final class BackupPayload {
-  const BackupPayload({required this.entries, this.attachments = const {}});
+/// A backup that was read and checked, with nothing of it in the journal yet.
+final class OpenedBackup {
+  const OpenedBackup({
+    required this.entries,
+    this.photos = const {},
+    this.files = const {},
+    this.unreadable = 0,
+  });
 
   final List<JournalEntry> entries;
 
-  /// Photo id -> plaintext JPEG bytes, ready to re-encrypt under the
-  /// session key on import.
-  final Map<String, Uint8List> attachments;
+  /// Photo id to a file with the photo as the attachment store keeps it,
+  /// encrypted under the session key.
+  final Map<String, File> photos;
+
+  /// Attached file id to its encrypted contents.
+  final Map<String, File> files;
+
+  /// How many photos and files the entries have that are missing or damaged in
+  /// the backup.
+  final int unreadable;
 }
+
+typedef _Unpacked = ({
+  List<JournalEntry> entries,
+  Map<String, File> photos,
+  Map<String, File> files,
+});
 
 /// Encrypted `.rfbackup` export/import.
 ///
-/// The file is a JSON envelope `{formatVersion, app, appVersion, createdAt,
-/// entryCount, photoCount, salt, nonce, ciphertext}` where the ciphertext is
-/// the entries-and-attachments JSON encrypted with AES-GCM under an Argon2id
-/// key derived from a separate backup passphrase (independent of the PIN).
-/// Photos travel inside the encrypted body, so the passphrase alone restores
-/// everything. Version 1 files (entries only) still import.
+/// The file starts with `{formatVersion, app, appVersion, createdAt,
+/// entryCount, photoCount, fileCount, salt, nonce, ciphertext}`, where the
+/// ciphertext is a JSON document encrypted with AES-GCM under an Argon2id key
+/// derived from a separate backup passphrase (independent of the PIN). The
+/// document holds the entries and the key of every photo and file. Those
+/// follow (see [BackupFile]), each a [SealedStream], so that a backup of any
+/// size is written and read a piece at a time and damage to one of them leaves
+/// the rest readable.
+///
+/// Formats 1 (entries only) and 2 (photos inside the document) still import.
 final class BackupService {
   const BackupService({
     required IKeyDerivation keyDerivation,
     required CipherService cipher,
+    required IAttachmentStore photos,
+    required EntryFiles files,
     required Future<String> Function() appVersion,
     required Clock clock,
   })  : _kdf = keyDerivation,
         _cipher = cipher,
+        _photos = photos,
+        _files = files,
         _appVersion = appVersion,
         _clock = clock;
 
   final IKeyDerivation _kdf;
   final CipherService _cipher;
+  final IAttachmentStore _photos;
+  final EntryFiles _files;
   final Future<String> Function() _appVersion;
   final Clock _clock;
 
-  static const int formatVersion = 2;
+  static const int formatVersion = 3;
   static const String fileExtension = 'rfbackup';
+  static const String mimeType = 'application/octet-stream';
   static const int minPassphraseLength = 8;
 
   /// Files past this size get a heads-up in the export UI (sharing very
   /// large files is flaky on some platforms).
   static const int largeBackupBytes = 25 * 1024 * 1024;
 
-  /// Serializes and encrypts [entries] (and their photo [attachments],
-  /// plaintext bytes keyed by photo id) under [passphrase].
-  Future<String> export({
+  /// Writes [entries] with their photos and files to [to], encrypted under
+  /// [passphrase]. [dataKey] is the session's. Returns how many photos and
+  /// files are not in the backup because they are missing or damaged.
+  Future<int> export({
     required List<JournalEntry> entries,
     required String passphrase,
-    Map<String, Uint8List> attachments = const {},
+    required Uint8List dataKey,
+    required File to,
   }) async {
+    // The session's own key is zeroed as soon as it locks.
+    final photoDataKey = Uint8List.fromList(dataKey);
+    final photoKeys = {
+      for (final entry in entries)
+        for (final id in entry.photoIds) id: SealedStream.newKey(),
+    };
+    final files = {
+      for (final entry in entries)
+        for (final file in entry.files) file.id: file,
+    };
     final salt = await _cipher.generateSalt();
     final key = await _kdf.deriveKey(pin: passphrase, salt: salt);
-    final plaintext = jsonEncode({
-      'entries': entries.map((e) => e.toJson()).toList(),
-      'attachments': {
-        for (final photo in attachments.entries)
-          photo.key: base64Encode(photo.value),
-      },
-    });
-    final payload = await _cipher.encrypt(
-      plaintext: plaintext,
-      keyBytes: key,
-      salt: salt,
-    );
-    key.fillRange(0, key.length, 0);
-    return jsonEncode({
-      'formatVersion': formatVersion,
-      'app': 'reflect',
-      'appVersion': await _appVersion(),
-      'createdAt': _clock.now().toIso8601String(),
-      'entryCount': entries.length,
-      'photoCount': attachments.length,
-      'salt': base64Encode(salt),
-      'nonce': base64Encode(payload.nonce),
-      'ciphertext': base64Encode(payload.ciphertext),
-    });
+    try {
+      await _writeHead(
+        to,
+        {
+          'formatVersion': formatVersion,
+          'app': 'reflect',
+          'appVersion': await _appVersion(),
+          'createdAt': _clock.now().toIso8601String(),
+          'entryCount': entries.length,
+          'photoCount': photoKeys.length,
+          'fileCount': files.length,
+        },
+        entries,
+        photoKeys,
+        key,
+        salt,
+      );
+      var unreadable = 0;
+      for (final MapEntry(key: id, value: photoKey) in photoKeys.entries) {
+        final stored = await _photos.read(id);
+        final added = stored != null &&
+            await _addPhoto(to, id, stored, photoDataKey, photoKey);
+        if (!added) unreadable++;
+      }
+      for (final file in files.values) {
+        if (!await _addFile(to, file)) unreadable++;
+      }
+      await _writeEnd(to);
+      return unreadable;
+    } finally {
+      key.fillRange(0, key.length, 0);
+      photoDataKey.fillRange(0, photoDataKey.length, 0);
+    }
   }
 
-  /// Decrypts a backup produced by [export] (any supported version).
-  /// Throws [BackupException] on a malformed file, unsupported version, or
-  /// wrong passphrase.
-  Future<BackupPayload> decode({
-    required String raw,
-    required String passphrase,
-  }) async {
-    final Map<String, dynamic> envelope;
-    final Uint8List salt;
-    final Uint8List nonce;
-    final Uint8List ciphertext;
+  Future<bool> _addFile(File to, EntryFile file) async {
+    final File sealed;
     try {
-      envelope = jsonDecode(raw) as Map<String, dynamic>;
-      salt = base64Decode(envelope['salt'] as String);
-      nonce = base64Decode(envelope['nonce'] as String);
-      ciphertext = base64Decode(envelope['ciphertext'] as String);
-    } catch (_) {
-      throw const BackupException(BackupError.invalidFormat);
+      sealed = await _files.sealed(file);
+    } on DamagedFileException {
+      return false;
     }
-    final version = envelope['formatVersion'];
+    if (!await _files.isWhole(file, sealed)) return false;
+    await _copyIn(to, file.id, sealed);
+    return true;
+  }
+
+  // The isolate bodies are static, so that nothing but their arguments is sent.
+
+  static Future<void> _writeHead(
+    File to,
+    Map<String, dynamic> head,
+    List<JournalEntry> entries,
+    Map<String, Uint8List> photoKeys,
+    Uint8List key,
+    Uint8List salt,
+  ) =>
+      Isolate.run(() async {
+        final payload = await const CipherService().encrypt(
+          plaintext: jsonEncode({
+            'entries': [for (final entry in entries) entry.toJson()],
+            'photoKeys': photoKeys
+                .map((id, photoKey) => MapEntry(id, base64Encode(photoKey))),
+          }),
+          keyBytes: key,
+          salt: salt,
+        );
+        BackupFile.writeHead(to, {
+          ...head,
+          'salt': base64Encode(salt),
+          'nonce': base64Encode(payload.nonce),
+          'ciphertext': base64Encode(payload.ciphertext),
+        });
+      });
+
+  static Future<bool> _addPhoto(
+    File to,
+    String id,
+    Uint8List stored,
+    Uint8List dataKey,
+    Uint8List photoKey,
+  ) =>
+      Isolate.run(() async {
+        final jpeg = await const PhotoCipher().decrypt(stored, dataKey);
+        if (jpeg == null) return false;
+        BackupFile.addBytes(to, id, SealedStream.seal(jpeg, photoKey));
+        return true;
+      });
+
+  static Future<void> _copyIn(File to, String id, File sealed) =>
+      Isolate.run(() => BackupFile.addFile(to, id, sealed));
+
+  static Future<void> _writeEnd(File to) =>
+      Isolate.run(() => BackupFile.writeEnd(to));
+
+  /// Reads and checks a backup of any supported format. Its photos and files
+  /// are unpacked, still encrypted, into the folder [unpackTo]; [dataKey] and
+  /// [dataSalt] are the session's. Throws [BackupException] on a malformed
+  /// file, unsupported version, or wrong passphrase.
+  Future<OpenedBackup> open({
+    required File backup,
+    required String passphrase,
+    required Directory unpackTo,
+    required Uint8List dataKey,
+    required Uint8List dataSalt,
+  }) async {
+    // The session's own key is zeroed as soon as it locks.
+    final photoDataKey = Uint8List.fromList(dataKey);
+    final head = await _readHead(backup);
+    final version = head['formatVersion'];
     if (version is! int || version > formatVersion) {
       throw const BackupException(BackupError.unsupportedVersion);
     }
-
-    final key = await _kdf.deriveKey(pin: passphrase, salt: salt);
-    final String plaintext;
+    final EncryptedPayload payload;
     try {
-      plaintext = await _cipher.decrypt(
-        payload: EncryptedPayload(
-          ciphertext: ciphertext,
-          nonce: nonce,
-          salt: salt,
-        ),
-        keyBytes: key,
-      );
-    } catch (_) {
-      // AES-GCM authentication failed: wrong passphrase (or tampered file).
-      throw const BackupException(BackupError.wrongPassphrase);
-    } finally {
-      key.fillRange(0, key.length, 0);
-    }
-
-    try {
-      final doc = jsonDecode(plaintext) as Map<String, dynamic>;
-      final entries = (doc['entries'] as List<dynamic>)
-          .cast<Map<String, dynamic>>()
-          .map(JournalEntry.fromJson)
-          .toList();
-      // Absent in v1 backups (no photos back then).
-      final rawAttachments =
-          (doc['attachments'] as Map<String, dynamic>?) ?? const {};
-      return BackupPayload(
-        entries: entries,
-        attachments: {
-          for (final photo in rawAttachments.entries)
-            photo.key: base64Decode(photo.value as String),
-        },
+      payload = EncryptedPayload(
+        salt: base64Decode(head['salt'] as String),
+        nonce: base64Decode(head['nonce'] as String),
+        ciphertext: base64Decode(head['ciphertext'] as String),
       );
     } catch (_) {
       throw const BackupException(BackupError.invalidFormat);
+    }
+
+    final key = await _kdf.deriveKey(pin: passphrase, salt: payload.salt);
+    final _Unpacked unpacked;
+    try {
+      unpacked =
+          await _unpack(backup, payload, key, unpackTo, photoDataKey, dataSalt);
+    } finally {
+      key.fillRange(0, key.length, 0);
+      photoDataKey.fillRange(0, photoDataKey.length, 0);
+    }
+
+    final described = {
+      for (final entry in unpacked.entries)
+        for (final file in entry.files) file.id: file,
+    };
+    final files = {
+      for (final MapEntry(key: id, value: sealed) in unpacked.files.entries)
+        if (await _files.isWhole(described[id]!, sealed)) id: sealed,
+    };
+    final photoIds = {
+      for (final entry in unpacked.entries) ...entry.photoIds,
+    };
+    return OpenedBackup(
+      entries: unpacked.entries,
+      photos: unpacked.photos,
+      files: files,
+      unreadable: photoIds.length -
+          unpacked.photos.length +
+          described.length -
+          files.length,
+    );
+  }
+
+  static Future<Map<String, dynamic>> _readHead(File backup) => Isolate.run(() {
+        try {
+          return BackupFile.readHead(backup);
+        } catch (_) {
+          throw const BackupException(BackupError.invalidFormat);
+        }
+      });
+
+  static Future<_Unpacked> _unpack(
+    File backup,
+    EncryptedPayload payload,
+    Uint8List key,
+    Directory to,
+    Uint8List dataKey,
+    Uint8List dataSalt,
+  ) =>
+      Isolate.run(() async {
+        final String plaintext;
+        try {
+          plaintext = await const CipherService()
+              .decrypt(payload: payload, keyBytes: key);
+        } catch (_) {
+          // AES-GCM authentication failed: wrong passphrase (or tampered file).
+          throw const BackupException(BackupError.wrongPassphrase);
+        }
+
+        final Map<String, dynamic> document;
+        final List<JournalEntry> entries;
+        try {
+          document = jsonDecode(plaintext) as Map<String, dynamic>;
+          entries = [
+            for (final entry in document['entries'] as List<dynamic>)
+              JournalEntry.fromJson(entry as Map<String, dynamic>),
+          ];
+        } catch (_) {
+          throw const BackupException(BackupError.invalidFormat);
+        }
+        final photoIds = {for (final entry in entries) ...entry.photoIds};
+        final fileIds = {
+          for (final entry in entries)
+            for (final file in entry.files) file.id,
+        };
+        if (![...photoIds, ...fileIds].every(isAttachmentId)) {
+          throw const BackupException(BackupError.invalidFormat);
+        }
+
+        // Format 2 keeps photos in the document, 1 has none.
+        final inDocument =
+            document['attachments'] as Map<String, dynamic>? ?? const {};
+        final photoKeys =
+            document['photoKeys'] as Map<String, dynamic>? ?? const {};
+        final unpacked = <String, File>{};
+        BackupFile.readAttachments(backup, (id, data) {
+          if (!photoIds.contains(id) && !fileIds.contains(id)) return;
+          unpacked
+              .putIfAbsent(id, () => File('${to.path}/$id'))
+              .writeAsBytesSync(data, mode: FileMode.append);
+        });
+
+        final photos = <String, File>{};
+        for (final id in photoIds) {
+          final jpeg = inDocument.containsKey(id)
+              ? base64Decode(inDocument[id] as String)
+              : _unseal(unpacked[id], photoKeys[id]);
+          if (jpeg == null) continue;
+          final stored =
+              await const PhotoCipher().encrypt(jpeg, dataKey, dataSalt);
+          photos[id] = File('${to.path}/$id')..writeAsBytesSync(stored);
+        }
+        return (
+          entries: entries,
+          photos: photos,
+          files: {
+            for (final id in fileIds)
+              if (unpacked[id] case final sealed?) id: sealed,
+          },
+        );
+      });
+
+  static Uint8List? _unseal(File? sealed, Object? key) {
+    if (sealed == null || key is! String) return null;
+    try {
+      return SealedStream.unseal(sealed.readAsBytesSync(), base64Decode(key));
+    } on DamagedFileException {
+      return null;
     }
   }
 

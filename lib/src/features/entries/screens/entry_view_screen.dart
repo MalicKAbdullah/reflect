@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:reflect/src/core/router/app_router.dart';
+import 'package:reflect/src/features/attachments/widgets/entry_file_row.dart';
 import 'package:reflect/src/features/attachments/widgets/entry_photo_gallery.dart';
 import 'package:reflect/src/features/entries/models/journal_entry.dart';
 import 'package:reflect/src/features/entries/models/mood.dart';
@@ -76,6 +77,11 @@ class EntryViewScreen extends ConsumerWidget {
           if (entry.photoIds.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xl),
             EntryPhotoGallery(photoIds: entry.photoIds),
+          ],
+          if (entry.files.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xl),
+            for (final file in entry.files)
+              EntryFileRow(key: ValueKey(file.id), file: file),
           ],
           if (entry.tags.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xl),

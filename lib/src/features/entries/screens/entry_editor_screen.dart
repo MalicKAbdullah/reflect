@@ -8,13 +8,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:reflect/src/core/di.dart';
+import 'package:reflect/src/core/interfaces/documents.dart';
 import 'package:reflect/src/core/security/system_handoff.dart';
+import 'package:reflect/src/features/attachments/models/entry_file.dart';
+import 'package:reflect/src/features/attachments/services/entry_files.dart';
 import 'package:reflect/src/features/attachments/widgets/editor_photo_strip.dart';
+import 'package:reflect/src/features/attachments/widgets/entry_file_row.dart';
 import 'package:reflect/src/features/auth/providers/auth_providers.dart';
 import 'package:reflect/src/features/entries/models/entry_draft.dart';
 import 'package:reflect/src/features/entries/providers/entries_providers.dart';
 import 'package:reflect/src/features/entries/services/drafts.dart';
 import 'package:reflect/src/features/entries/services/writing_prompts.dart';
+import 'package:reflect/src/features/entries/widgets/entry_date_row.dart';
 import 'package:reflect/src/features/entries/widgets/markdown_entry_body.dart';
 import 'package:reflect/src/features/entries/widgets/mood_selector.dart';
 import 'package:reflect/src/features/entries/widgets/tag_selector.dart';
@@ -23,9 +28,16 @@ import 'package:reflect/src/features/handoff/handoff_resumer.dart';
 /// Create/edit screen with a daily writing prompt. What differs from the saved
 /// entry is kept in [Drafts], on disk once typing pauses.
 class EntryEditorScreen extends ConsumerStatefulWidget {
-  const EntryEditorScreen({this.entryId, super.key});
+  const EntryEditorScreen({
+    this.entryId,
+    this.pickedFiles = const [],
+    super.key,
+  });
 
   final String? entryId;
+
+  /// Files the user picked before the app was locked or stopped.
+  final List<PickedDocument> pickedFiles;
 
   bool get isNew => entryId == null;
 
@@ -38,7 +50,12 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
 
   /// The entry as last saved; empty for a new one.
   late final EntryDraft _saved;
+
+  /// Its date; null for a new one.
+  late final DateTime? _savedDate;
   late final Drafts _drafts;
+  late final EntryFiles _entryFiles;
+  late final HandoffResumer _resumer;
   late final TextEditingController _titleController;
   late final TextEditingController _bodyController;
   Timer? _debounceTimer;
@@ -48,7 +65,15 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
 
   /// Photos added in this editor session, not yet part of a saved entry.
   final List<String> _addedPhotoIds = [];
+  List<EntryFile> _files = const [];
+
+  /// See [EntryDraft.date].
+  DateTime? _date;
   bool _photoBusy = false;
+  bool _filesBusy = false;
+
+  /// The name of the file being added.
+  String? _adding;
   bool _draftSaved = false;
   bool _preview = false;
 
@@ -97,7 +122,11 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
             mood: entry.mood,
             tags: entry.tags,
             photoIds: entry.photoIds,
+            files: entry.files,
           );
+    _savedDate = entry?.createdAt;
+    _entryFiles = ref.read(entryFilesProvider);
+    _resumer = ref.read(handoffResumerProvider);
     _drafts = ref.read(draftsProvider)..opened(_draftKey);
     final shown = _drafts[_draftKey] ?? _saved;
 
@@ -106,17 +135,26 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     _mood = shown.mood;
     _tags = shown.tags;
     _photoIds = List.of(shown.photoIds);
+    _files = shown.files;
+    _date = shown.date;
     _addedPhotoIds.addAll(
       shown.photoIds.where((id) => !_saved.photoIds.contains(id)),
     );
 
     _titleController.addListener(_onChanged);
     _bodyController.addListener(_onChanged);
+    if (widget.pickedFiles.isNotEmpty) {
+      _filesBusy = true;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _attach(() async => widget.pickedFiles));
+    }
   }
 
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    // Closed by the user, not by a lock: what is not added yet is not wanted.
+    if (!_drafts.isLocked) _resumer.filesToAdd = const [];
     unawaited(_drafts.closed(_draftKey));
     _titleController.dispose();
     _bodyController.dispose();
@@ -136,6 +174,8 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         mood: _mood,
         tags: _tags,
         photoIds: List.of(_photoIds),
+        files: _files,
+        date: _date,
       );
 
   Future<void> _writeDraft() async {
@@ -164,6 +204,8 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         mood: _mood,
         tags: _tags,
         photoIds: List.of(_photoIds),
+        files: _files,
+        createdAt: _date,
       );
     } else {
       await notifier.updateEntry(
@@ -173,15 +215,21 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
           mood: _mood,
           tags: _tags,
           photoIds: List.of(_photoIds),
+          files: _files,
+          createdAt: _date,
         ),
       );
-      // Photos removed from a saved entry are deleted only now, so
+      // Photos and files removed from a saved entry are deleted only now, so
       // backing out of the edit never loses them.
       final dropped =
           entry.photoIds.where((id) => !_photoIds.contains(id)).toList();
       if (dropped.isNotEmpty) {
         await ref.read(attachmentServiceProvider).deletePhotos(dropped);
       }
+      await _entryFiles.delete([
+        for (final file in entry.files)
+          if (!_files.contains(file)) file.id,
+      ]);
     }
     _addedPhotoIds.clear();
     _debounceTimer?.cancel();
@@ -234,7 +282,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
             salt: session.salt,
           );
       if (id == null) {
-        _photoSnack('That photo could not be read');
+        _snack('That photo could not be read');
         return;
       }
       if (!mounted) {
@@ -247,7 +295,7 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
         _addedPhotoIds.add(id);
       });
     } catch (_) {
-      _photoSnack('Could not add the photo');
+      _snack('Could not add the photo');
     } finally {
       if (mounted) {
         setState(() => _photoBusy = false);
@@ -265,7 +313,103 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
     }
   }
 
-  void _photoSnack(String message) {
+  Future<void> _pickFiles() => _attach(_entryFiles.pick);
+
+  /// Adds the files [pick] returns, one at a time.
+  Future<void> _attach(Future<List<PickedDocument>> Function() pick) async {
+    setState(() => _filesBusy = true);
+    try {
+      // Android may stop the app behind the picker, and a lock closes the
+      // editor. An untouched entry is kept too, for the files to come back to.
+      _drafts.update(_draftKey, _draft);
+      await _drafts.flush();
+      _resumer.filesToAdd = await pick();
+      while (mounted && _resumer.filesToAdd.isNotEmpty) {
+        if (ref.read(sessionProvider) != AuthStatus.unlocked) return;
+        final picked = _resumer.filesToAdd.first;
+        setState(() => _adding = picked.name);
+        final EntryFile added;
+        try {
+          added = await _entryFiles.add(picked);
+        } catch (_) {
+          if (!mounted) return;
+          _resumer.filesToAdd = _resumer.filesToAdd.sublist(1);
+          _snack('Could not add ${picked.name}');
+          continue;
+        }
+        if (!mounted || ref.read(sessionProvider) != AuthStatus.unlocked) {
+          await _entryFiles.delete([added.id]);
+          return;
+        }
+        _resumer.filesToAdd = _resumer.filesToAdd.sublist(1);
+        setState(() => _files = [..._files, added]);
+        _onChanged();
+      }
+    } catch (_) {
+      _snack('Could not open the file picker');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _filesBusy = false;
+          _adding = null;
+        });
+        _onChanged();
+      }
+    }
+  }
+
+  Future<void> _removeFile(EntryFile file) async {
+    setState(() => _files = [
+          for (final other in _files)
+            if (other != file) other,
+        ]);
+    _onChanged();
+    if (_saved.files.contains(file)) return;
+    // Only the draft on disk still refers to it.
+    await _drafts.flush();
+    await _entryFiles.delete([file.id]);
+  }
+
+  DateTime get _shownDate =>
+      _date ?? _savedDate ?? ref.read(clockProvider).now();
+
+  /// Any day up to today: a day that is still to come would break the counts
+  /// that end today, and be the newest entry until it is over.
+  Future<void> _pickDay() async {
+    final shown = _shownDate;
+    final today = DateUtils.dateOnly(ref.read(clockProvider).now());
+    final day = DateUtils.dateOnly(shown);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: day,
+      firstDate: DateTime(1),
+      // An entry can already be later, written while the clock was wrong.
+      lastDate: day.isAfter(today) ? day : today,
+    );
+    if (picked == null) return;
+    _setDate(
+      shown.copyWith(year: picked.year, month: picked.month, day: picked.day),
+    );
+  }
+
+  Future<void> _pickTime() async {
+    final shown = _shownDate;
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(shown),
+    );
+    if (picked == null) return;
+    _setDate(DateUtils.dateOnly(shown)
+        .copyWith(hour: picked.hour, minute: picked.minute));
+  }
+
+  void _setDate(DateTime date) {
+    if (!mounted) return;
+    setState(() => _date = date == _savedDate ? null : date);
+    _onChanged();
+  }
+
+  void _snack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
@@ -304,7 +448,8 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
           IconButton(
             icon: const Icon(Icons.check),
             tooltip: 'Save',
-            onPressed: _save,
+            // Saving now would leave out what is still being added.
+            onPressed: _photoBusy || _filesBusy ? null : _save,
           ),
         ],
       ),
@@ -334,6 +479,13 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
                 ),
               ),
             ),
+          EntryDateRow(
+            date: _date ?? _savedDate,
+            now: ref.watch(clockProvider).now(),
+            onPickDay: _pickDay,
+            onPickTime: _pickTime,
+          ),
+          const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _titleController,
             textCapitalization: TextCapitalization.sentences,
@@ -396,6 +548,16 @@ class _EntryEditorScreenState extends ConsumerState<EntryEditorScreen> {
             onAdd: _addPhoto,
             onRemove: _removePhoto,
           ),
+          const SizedBox(height: AppSpacing.md),
+          const SectionHeader(title: 'Files'),
+          for (final file in _files)
+            EntryFileRow(
+              key: ValueKey(file.id),
+              file: file,
+              onRemove: () => _removeFile(file),
+            ),
+          if (_adding case final name?) AddingFileRow(name: name),
+          AddFilesRow(onTap: _filesBusy ? null : _pickFiles),
           const SizedBox(height: AppSpacing.md),
           const SectionHeader(title: 'Tags'),
           TagSelector(

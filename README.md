@@ -27,6 +27,8 @@ Reflect is a free, open-source journal and diary app for Android. Write about yo
 - **Private journal**: only you can open your entries.
 - **Writing**: headings, lists and quotes, with a mood and tags on each entry.
 - **Photos**: add pictures from your gallery or camera.
+- **Files**: attach PDFs or any other file, and open them in the app you like.
+- **Dates**: set the date of an entry, to bring over a journal you kept elsewhere.
 - **Search**: find words across everything you have written.
 - **Calendar and On This Day**: look back by date.
 - **Mood statistics**: see how your mood and writing change over time.
@@ -54,7 +56,7 @@ Reflect is a free, open-source journal and diary app for Android. Write about yo
 
 ## Privacy and permissions
 
-Entries, titles, moods, tags and photos stay on the phone, encrypted with AES-256-GCM. The key is derived from your password with Argon2id and is cleared from memory when the app locks. If you turn on fingerprint unlock, a copy of the key is kept in storage protected by Android Keystore.
+Entries, titles, moods, tags, photos and files stay on the phone, encrypted with AES-256-GCM. The key is derived from your password with Argon2id and is cleared from memory when the app locks. If you turn on fingerprint unlock, a copy of the key is kept in storage protected by Android Keystore.
 
 Reflect locks as soon as you leave it, and after 30 seconds to 5 minutes without a touch. Text you have not saved yet is kept encrypted and is there again when you unlock. A year book PDF is not encrypted: it goes to the app you share it with, and Reflect keeps no copy.
 
